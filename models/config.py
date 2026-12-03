@@ -104,7 +104,7 @@ class OutputConfig:
     # 是否排除仅包含时间/日期的系统分隔消息
     exclude_time_only: bool = True
     # 更激进的内容级去重（基于 sender + content），减少同轮重复
-    aggressive_dedup: bool = True
+    aggressive_dedup: bool = False
     # 用户自定义的“纯时间/日期分隔”识别正则列表（追加到内置规则之后）
     time_only_patterns: List[str] = field(default_factory=list)
 
@@ -156,7 +156,7 @@ class AppConfig:
             exclude_fields=["confidence_score", "raw_ocr_text"],
             exclude_system_messages=True,
             exclude_time_only=True,
-            aggressive_dedup=True,
+            aggressive_dedup=False,
             time_only_patterns=[],
         )
     

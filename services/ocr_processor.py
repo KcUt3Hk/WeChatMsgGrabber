@@ -7,6 +7,9 @@ import logging
 from typing import List, Optional, Tuple, Dict, Any
 from collections import OrderedDict
 import hashlib
+import json
+from copy import deepcopy
+from dataclasses import asdict
 import cv2
 import numpy as np
 from PIL import Image
@@ -67,9 +70,6 @@ class OCRProcessor:
         # - 在 cleanup() 中统一清理该缓存。
         self._region_results_cache: "OrderedDict[str, List[Tuple[TextRegion, OCRResult]]]" = OrderedDict()
         self._region_cache_max_items: int = self._cache_max_items
-        self._full_image_cache_meta: Dict[str, Dict[str, Any]] = {}
-        self._region_cache_meta: Dict[str, Dict[str, Any]] = {}
-        self._perceptual_threshold: int = 8
 
         # 运行时性能指标与缓存统计
         # 函数级注释：
@@ -137,44 +137,24 @@ class OCRProcessor:
         self._requests_httpadapter_send_original = None
 
     def _get_image_hash(self, image: Image.Image) -> str:
-        """Compute 64-bit dHash plus size/mean to reduce collisions."""
-        try:
-            if image.mode != "L":
-                image = image.convert("L")
-            hs = 8
-            w, h = hs + 1, hs
-            img = image.resize((w, h), resample=Image.LANCZOS)
-            arr = np.asarray(img, dtype=np.uint8)
-            diff = arr[:, 1:] > arr[:, :-1]
-            bits = diff.flatten()
-            v = 0
-            for b in bits:
-                v = (v << 1) | int(bool(b))
-            # 附加原图尺寸与灰度均值，避免全黑/全白等特殊图像的碰撞
-            try:
-                W, H = image.size
-            except Exception:
-                W, H = (0, 0)
-            mean = int(float(arr.mean()))
-            return f"DH:{v:016x}-{W}x{H}-{mean:03d}"
-        except Exception:
-            return f"DH:{hash(image) & ((1<<64)-1):016x}-0x0-000"
+        """Exact pixel identity; perceptual hashes cannot establish equal OCR input."""
+        digest = hashlib.sha256()
+        digest.update(repr((image.mode, image.size)).encode("utf-8"))
+        digest.update(image.tobytes())
+        if image.palette is not None:
+            digest.update(image.palette.tobytes())
+        digest.update(repr(image.info.get("transparency")).encode("utf-8"))
+        return digest.hexdigest()
 
-    def _hash_to_int(self, s: str) -> int:
-        try:
-            core = s.split(":", 1)[-1].split("-", 1)[0]
-            return int(core, 16)
-        except Exception:
-            return 0
+    def _cache_key(self, image: Image.Image, **options) -> str:
+        context = {
+            "image": self._get_image_hash(image),
+            "config": asdict(self.config),
+            "engine": id(self.ocr_engine),
+            "options": options,
+        }
+        return hashlib.sha256(json.dumps(context, sort_keys=True).encode("utf-8")).hexdigest()
 
-    def _hamdist(self, a: int, b: int) -> int:
-        x = a ^ b
-        c = 0
-        while x:
-            x &= x - 1
-            c += 1
-        return c
-        
     def initialize_engine(self, config: Optional[OCRConfig] = None) -> bool:
         """
         Initialize PaddleOCR engine with configuration.
@@ -187,6 +167,10 @@ class OCRProcessor:
         """
         if config:
             self.config = config
+        # Reinitialization can select another model even with identical options.
+        self._ocr_cache.clear()
+        self._full_image_cache.clear()
+        self._region_results_cache.clear()
             
         try:
             requested_lang = (self.config.language or "ch").strip()
@@ -896,18 +880,10 @@ class OCRProcessor:
             full_cache_key = None
             if not is_cropped_region and bool(getattr(self.config, "enable_full_image_cache", True)):
                 try:
-                    raw_hash = self._get_image_hash(image)
-                    raw_dhash_int = self._hash_to_int(raw_hash)
-                    opts_key = tuple(sorted((effective_opts or {}).items()))
-                    key_tuple = (
-                        "full",
-                        raw_hash,
-                        opts_key,
-                        str(self.config.language),
-                        bool(getattr(self.config, "use_angle_cls", False)),
-                        bool(preprocess),
+                    full_cache_key = self._cache_key(
+                        image, preprocess=bool(preprocess), preprocess_options=effective_opts,
+                        is_cropped_region=False,
                     )
-                    full_cache_key = hashlib.md5(repr(key_tuple).encode("utf-8")).hexdigest()
                     cached_full = self._full_image_cache.get(full_cache_key)
                     if cached_full is not None:
                         # LRU touch and直接返回
@@ -922,39 +898,7 @@ class OCRProcessor:
                                 self._metrics["process_image_time_ms_total"] += elapsed_ms
                         except Exception:
                             pass
-                        return cached_full
-                    # 可选的近似命中（感知哈希）：仅当显式开启时生效，默认关闭以保持保守行为
-                    try:
-                        enable_phash = os.getenv("WECHATMSGG_ENABLE_FULL_PHASH", "0").lower() in ("1","true","yes","on")
-                        th_env = os.getenv("WECHATMSGG_PHASH_THRESHOLD", "")
-                        th = int(th_env) if th_env.isdigit() else int(self._perceptual_threshold)
-                    except Exception:
-                        enable_phash = False
-                        th = int(self._perceptual_threshold)
-                    if enable_phash:
-                        for k, meta in list(self._full_image_cache_meta.items()):
-                            try:
-                                if meta.get("opts_key") != opts_key:
-                                    continue
-                                if meta.get("lang") != str(self.config.language):
-                                    continue
-                                if bool(meta.get("angle_cls")) != bool(getattr(self.config, "use_angle_cls", False)):
-                                    continue
-                                if bool(meta.get("preprocess")) != bool(preprocess):
-                                    continue
-                                dh = int(meta.get("dhash", 0))
-                                if self._hamdist(dh, raw_dhash_int) <= th:
-                                    cached_full = self._full_image_cache.get(k)
-                                    if cached_full is not None:
-                                        self._full_image_cache.move_to_end(k)
-                                        try:
-                                            with self._metrics_lock:
-                                                self._metrics["full_image_cache_hits"] += 1
-                                        except Exception:
-                                            pass
-                                        return cached_full
-                            except Exception:
-                                continue
+                        return deepcopy(cached_full)
                 except Exception:
                     full_cache_key = None
 
@@ -1191,18 +1135,8 @@ class OCRProcessor:
             # 整图 OCR 结果缓存（LRU）：仅在非裁剪区域时启用
             if full_cache_key and not is_cropped_region and bool(getattr(self.config, "enable_full_image_cache", True)):
                 try:
-                    self._full_image_cache[full_cache_key] = result_obj
+                    self._full_image_cache[full_cache_key] = deepcopy(result_obj)
                     self._full_image_cache.move_to_end(full_cache_key)
-                    try:
-                        self._full_image_cache_meta[full_cache_key] = {
-                            "dhash": raw_dhash_int,
-                            "opts_key": opts_key,
-                            "lang": str(self.config.language),
-                            "angle_cls": bool(getattr(self.config, "use_angle_cls", False)),
-                            "preprocess": bool(preprocess),
-                        }
-                    except Exception:
-                        pass
                     if len(self._full_image_cache) > self._full_cache_max_items:
                         self._full_image_cache.popitem(last=False)
                         try:
@@ -2148,7 +2082,7 @@ class OCRProcessor:
             # 函数级注释：
             # - 通过全图哈希键快速跳过形态学区域检测与多区域 OCR；
             # - 显著降低重复图像的处理时间，有助于提升缓存命中统计测试。
-            full_key = self._get_image_hash(image)
+            full_key = self._cache_key(image, max_regions=max_regions)
             cached_regions = self._region_results_cache.get(full_key)
             if cached_regions is not None:
                 # 更新 LRU 顺序并直接返回缓存
@@ -2163,7 +2097,7 @@ class OCRProcessor:
                         self._metrics["detect_regions_time_ms_total"] += elapsed_ms
                 except Exception:
                     pass
-                return cached_regions
+                return deepcopy(cached_regions)
             # 指标统计：区域整图缓存未命中
             try:
                 with self._metrics_lock:
@@ -2315,9 +2249,9 @@ class OCRProcessor:
                 cropped_image = self.preprocessor.crop_text_region(image, region_rect)
                 
                 # Try cache first to skip duplicated OCR
-                cache_key = self._get_image_hash(cropped_image)
+                cache_key = self._cache_key(cropped_image, is_cropped_region=True)
                 with _cache_lock:
-                    ocr_result = self._ocr_cache.get(cache_key)
+                    ocr_result = deepcopy(self._ocr_cache.get(cache_key))
                 
                 if ocr_result is None:
                     # 指标统计：裁剪区域 OCR 缓存未命中
@@ -2353,7 +2287,7 @@ class OCRProcessor:
                         ocr_result = process_fn(cropped_image)
                     # Insert into LRU cache
                     with _cache_lock:
-                        self._ocr_cache[cache_key] = ocr_result
+                        self._ocr_cache[cache_key] = deepcopy(ocr_result)
                         # Move to end to mark as recently used
                         self._ocr_cache.move_to_end(cache_key)
                         # Enforce max size
@@ -2531,12 +2465,8 @@ class OCRProcessor:
             self.logger.debug(f"Processed {len(results)} text regions separately")
             # 写入整图级区域结果缓存（包括空结果，重复图像可快速返回）
             try:
-                self._region_results_cache[full_key] = results
+                self._region_results_cache[full_key] = deepcopy(results)
                 self._region_results_cache.move_to_end(full_key)
-                try:
-                    self._region_cache_meta[full_key] = {"dhash": dh_int}
-                except Exception:
-                    pass
                 if len(self._region_results_cache) > self._region_cache_max_items:
                     self._region_results_cache.popitem(last=False)
                     try:
@@ -2788,23 +2718,3 @@ class OCRProcessor:
                 self.logger.debug("Restored requests.adapters.HTTPAdapter.send")
         except Exception:
             pass
-            # 近似命中：使用感知哈希在区域结果缓存中查找
-            try:
-                dh_int = self._hash_to_int(full_key)
-                for k, meta in list(self._region_cache_meta.items()):
-                    try:
-                        dh2 = int(meta.get("dhash", 0))
-                        if self._hamdist(dh_int, dh2) <= int(self._perceptual_threshold):
-                            cached_regions = self._region_results_cache.get(k)
-                            if cached_regions is not None:
-                                self._region_results_cache.move_to_end(k)
-                                try:
-                                    with self._metrics_lock:
-                                        self._metrics["region_cache_hits"] += 1
-                                except Exception:
-                                    pass
-                                return cached_regions
-                    except Exception:
-                        continue
-            except Exception:
-                pass

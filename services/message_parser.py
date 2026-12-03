@@ -11,6 +11,8 @@ from datetime import datetime
 import uuid
 import logging
 
+from services.message_times import parse_visible_time, assign_frame_times
+
 from models.data_models import Message, MessageType, TextRegion, ShareCard, QuoteMeta, Rectangle
 
 
@@ -42,100 +44,26 @@ class MessageParser:
         self.options = options or ParseOptions()
 
     @staticmethod
-    def parse_wechat_time(text: str, reference_date: datetime) -> datetime:
-        """Parse WeChat time string to datetime.
-        
-        Args:
-            text: Time string (e.g. "10:00", "Yesterday 10:00", "Monday 10:00", "9月28日 晚上7:22")
-            reference_date: Reference date (usually scan date)
-            
-        Returns:
-            datetime: Parsed datetime
-        """
-        import re
-        from datetime import timedelta
-        
-        text = text.strip()
-        
-        # Helper to adjust hour for 12-hour format with Chinese period indicators
-        def adjust_hour(h: int, period: str) -> int:
-            if not period:
-                return h
-            if period in ['下午', '晚上']:
-                if h < 12:
-                    return h + 12
-            elif period == '凌晨':
-                if h == 12:
-                    return 0
-            # 上午, 早上, 中午 usually don't need adjustment (except 12am/pm edge cases, 
-            # but WeChat usually uses 0-24 or consistent 12h. Assuming 12h for periods)
-            return h
+    def parse_wechat_time(text: str, reference_date: datetime):
+        return parse_visible_time(text, reference_date)[0]
 
-        # Period regex pattern
-        period_pattern = r'(?:(凌晨|早上|上午|中午|下午|晚上)\s*)?'
+    def parse(self, regions, captured_at=None):
+        captured_at = captured_at or datetime.now().astimezone()
+        reference = getattr(self, 'reference_time', None) or captured_at
+        messages = self._parse_regions(regions)
+        assign_frame_times(messages, reference, captured_at)
+        return messages
 
-        # Full date: 2025年12月06日 10:00
-        match = re.match(r'(\d{4})年(\d{1,2})月(\d{1,2})日\s*' + period_pattern + r'(\d{1,2})[:：](\d{1,2})', text)
-        if match:
-            try:
-                period = match.group(4)
-                h = int(match.group(5))
-                h = adjust_hour(h, period)
-                return datetime(int(match.group(1)), int(match.group(2)), int(match.group(3)), 
-                               h, int(match.group(6)))
-            except ValueError:
-                pass
+    @staticmethod
+    def _region_bounds(regions):
+        """Keep source geometry on every parsing path, including merged messages."""
+        left = min(r.bounding_box.x for r in regions)
+        top = min(r.bounding_box.y for r in regions)
+        right = max(r.bounding_box.x + r.bounding_box.width for r in regions)
+        bottom = max(r.bounding_box.y + r.bounding_box.height for r in regions)
+        return Rectangle(left, top, right - left, bottom - top)
 
-        # Current year date: 12月06日 10:00 (or 9月28日 晚上7:22)
-        match = re.match(r'(\d{1,2})月(\d{1,2})日\s*' + period_pattern + r'(\d{1,2})[:：](\d{1,2})', text)
-        if match:
-            try:
-                period = match.group(3)
-                h = int(match.group(4))
-                h = adjust_hour(h, period)
-                return datetime(reference_date.year, int(match.group(1)), int(match.group(2)), 
-                               h, int(match.group(5)))
-            except ValueError:
-                pass
-
-        # Yesterday: 昨天 10:00
-        match = re.match(r'昨天\s*' + period_pattern + r'(\d{1,2})[:：](\d{1,2})', text)
-        if match:
-            period = match.group(1)
-            h = int(match.group(2))
-            h = adjust_hour(h, period)
-            d = reference_date - timedelta(days=1)
-            return d.replace(hour=h, minute=int(match.group(3)), second=0, microsecond=0)
-
-        # Weekday: 星期一 10:00
-        weekdays = {'一': 0, '二': 1, '三': 2, '四': 3, '五': 4, '六': 5, '日': 6, '天': 6}
-        match = re.match(r'星期([一二三四五六日天])\s*' + period_pattern + r'(\d{1,2})[:：](\d{1,2})', text)
-        if match:
-            target_wd = weekdays[match.group(1)]
-            current_wd = reference_date.weekday()
-            days_diff = (current_wd - target_wd) % 7
-            if days_diff == 0:
-                 days_diff = 7
-            d = reference_date - timedelta(days=days_diff)
-            period = match.group(2)
-            h = int(match.group(3))
-            h = adjust_hour(h, period)
-            return d.replace(hour=h, minute=int(match.group(4)), second=0, microsecond=0)
-
-        # Today: 10:00
-        match = re.match(r'^' + period_pattern + r'(\d{1,2})[:：](\d{1,2})$', text)
-        if match:
-            try:
-                period = match.group(1)
-                h = int(match.group(2))
-                h = adjust_hour(h, period)
-                return reference_date.replace(hour=h, minute=int(match.group(3)), second=0, microsecond=0)
-            except ValueError:
-                pass
-
-        return reference_date
-
-    def parse(self, regions: List[TextRegion]) -> List[Message]:
+    def _parse_regions(self, regions: List[TextRegion]) -> List[Message]:
         """Parse text regions into messages.
 
         函数级注释：
@@ -267,6 +195,7 @@ class MessageParser:
 
         while i < len(bubble_infos):
             info = bubble_infos[i]
+            bubble_rect = self._region_bounds(info['bubble'])
             sender = info["sender"]
             merged_lines = list(info["lines"])  # 起始气泡的行
             merged_regions = list(info["bubble"])
@@ -301,6 +230,7 @@ class MessageParser:
                         break
 
             merged_content = "\n".join([ln for ln in merged_lines if ln])
+            merged_rect = self._region_bounds(merged_regions)
             share_card = self._extract_share_card(merged_content)
 
             merged_has_sticker_region = any(getattr(r, "type", "text") == "sticker" for r in merged_regions)
@@ -317,13 +247,6 @@ class MessageParser:
                 if self._is_garbage_text(merged_content):
                     merged_content = ""
                 
-                # Calculate merged bounding box for image cropping
-                min_x = min(r.bounding_box.x for r in merged_regions)
-                min_y = min(r.bounding_box.y for r in merged_regions)
-                max_x = max(r.bounding_box.x + r.bounding_box.width for r in merged_regions)
-                max_y = max(r.bounding_box.y + r.bounding_box.height for r in merged_regions)
-                merged_rect = Rectangle(x=min_x, y=min_y, width=max_x - min_x, height=max_y - min_y)
-
                 msg_id = str(uuid.uuid4())
                 messages.append(
                     Message(
@@ -357,6 +280,7 @@ class MessageParser:
                         raw_ocr_text=merged_raw,
                         share_card=share_card,
                         quote_meta=None,
+                        original_region=merged_rect,
                     )
                 )
                 i = j  # 跳过已合并的气泡
@@ -389,6 +313,7 @@ class MessageParser:
                         raw_ocr_text=merged_raw,
                         share_card=None,
                         quote_meta=q_meta,
+                        original_region=merged_rect,
                     )
                 )
                     i = j
@@ -433,6 +358,7 @@ class MessageParser:
                                 raw_ocr_text=merged_raw,
                                 share_card=sc,
                                 quote_meta=None,
+                                original_region=merged_rect,
                             )
                         )
                         i = j
@@ -462,8 +388,7 @@ class MessageParser:
             if self._is_time_separator(content):
                 # Update context time from the separator text
                 # Use current real time as reference for relative dates (Yesterday/Today)
-                parsed_t = self.parse_wechat_time(content, datetime.now())
-                current_context_time = parsed_t
+                # Time semantics are assigned once, after spatial grouping.
 
                 msg_id = str(uuid.uuid4())
                 messages.append(
@@ -477,6 +402,7 @@ class MessageParser:
                         raw_ocr_text=info["raw_text"],
                         share_card=None,
                         quote_meta=None,
+                        original_region=bubble_rect,
                     )
                 )
                 i += 1
@@ -545,21 +471,6 @@ class MessageParser:
                     else:
                         msg_type = self._classify_message_type(content)
             
-            # 构造原始区域信息（基于气泡整体包围盒）
-            try:
-                bubble_rect = None
-                if "min_x" in info and "min_y" in info and "bbox_w" in info and "bbox_h" in info:
-                    # 确保坐标为整数
-                    bx = int(info["min_x"])
-                    by = int(info["min_y"])
-                    bw = int(info["bbox_w"])
-                    bh = int(info["bbox_h"])
-                    # 简单校验避免无效区域
-                    if bw > 0 and bh > 0:
-                        bubble_rect = Rectangle(x=bx, y=by, width=bw, height=bh)
-            except Exception:
-                bubble_rect = None
-
             msg_id = str(uuid.uuid4())
             msg = Message(
                 id=msg_id,

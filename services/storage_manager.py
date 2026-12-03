@@ -5,6 +5,10 @@ Supports JSON, CSV, and TXT formats with optional deduplication.
 import json
 import csv
 import logging
+import hashlib
+import os
+import shutil
+from uuid import uuid4
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -12,6 +16,8 @@ from typing import List, Optional
 
 from models.data_models import Message, MessageType
 from models.config import OutputConfig
+from services.message_codec import message_record, csv_record, CORE_FIELDS, read_records, repair_jsonl_tail
+from services.atomic_io import atomic_text_writer, export_lock, sync_directory
 import re
 
 
@@ -39,7 +45,9 @@ class StorageManager:
 
     def _generate_filename(self, prefix: str, ext: str) -> Path:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"{prefix}_{ts}.{ext}"
+        filename = f"{prefix}_{ts}_{uuid4().hex}.{ext}"
+        if Path(prefix).name != prefix or prefix in {"", ".", ".."}:
+            raise ValueError("filename_prefix must be a simple filename")
         return Path(self.config.directory) / filename
 
     def _message_to_dict(self, msg: Message) -> dict:
@@ -50,30 +58,7 @@ class StorageManager:
         - 当存在结构化扩展（share_card/quote_meta）时，序列化为嵌套字典，便于下游消费；
         - 支持通过 OutputConfig.exclude_fields 排除顶层字段（包含 share_card/quote_meta 顶层键）。
         """
-        base = {
-            "id": msg.id,
-            "sender": msg.sender,
-            "content": msg.content,
-            "message_type": msg.message_type.value if isinstance(msg.message_type, MessageType) else str(msg.message_type),
-            "timestamp": msg.timestamp.isoformat(),
-            "confidence_score": float(msg.confidence_score),
-            "raw_ocr_text": msg.raw_ocr_text,
-        }
-        # 消息发生时间（若存在）
-        if msg.message_time:
-            base["message_time"] = msg.message_time.isoformat()
-
-        # 扩展结构：分享卡片与引用气泡元信息
-        try:
-            if getattr(msg, "share_card", None) is not None:
-                base["share_card"] = asdict(msg.share_card)
-        except Exception:
-            pass
-        try:
-            if getattr(msg, "quote_meta", None) is not None:
-                base["quote_meta"] = asdict(msg.quote_meta)
-        except Exception:
-            pass
+        base = message_record(msg)
         # 根据 OutputConfig.exclude_fields 进行字段排除（CSV/JSON 共用）
         try:
             exclude = set((self.config and getattr(self.config, 'exclude_fields', []) ) or [])
@@ -85,17 +70,15 @@ class StorageManager:
         return base
 
     def _deduplicate(self, messages: List[Message]) -> List[Message]:
-        """Remove duplicate messages.
-
-        Priority key: message.id; fallback: sender + timestamp + content.
-        """
+        """Deduplicate scoped identities; content-only cleanup is explicitly opt-in."""
         seen = set()
         unique: List[Message] = []
         aggressive = bool(getattr(self.config, 'aggressive_dedup', False))
 
         # 次级键：基于发送方 + 内容（去空白、统一小写），用于更强去重
-        def secondary_key(msg: Message) -> str:
-            return f"{(msg.sender or '').strip().lower()}|{(msg.content or '').strip().lower()}"
+        def secondary_key(msg: Message) -> tuple:
+            return (msg.conversation_id, (msg.sender or "").strip().lower(),
+                    (msg.content or "").strip().lower())
 
         seen_secondary = set()
         for m in messages:
@@ -118,37 +101,36 @@ class StorageManager:
         return m.stable_key()
 
     def _load_dedup_index(self) -> set:
-        """Load persistent deduplication index from disk."""
-        try:
-            if self._dedup_index_path.exists():
-                with self._dedup_index_path.open("r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    if isinstance(data, list):
-                        return set(data)
-                    self.logger.warning("Dedup index file malformed, resetting.")
+        """Read v2 keys; preserve legacy indices without treating UUIDs as v2 IDs."""
+        if not self._dedup_index_path.exists():
             return set()
-        except Exception as e:
-            self.logger.warning(f"Failed to load dedup index: {e}")
+        raw = self._dedup_index_path.read_text(encoding="utf-8")
+        data = json.loads(raw)  # Corrupt or unsupported state must not silently reset.
+        if isinstance(data, list):
+            digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+            backup = self._dedup_index_path.with_name(f".dedup_index.v1-{digest}.json")
+            if not backup.exists():
+                with atomic_text_writer(backup) as f:
+                    f.write(raw)
+            self.logger.warning("Preserved legacy dedup index as %s; starting v2 keys", backup.name)
             return set()
+        if (not isinstance(data, dict) or data.get("version") != 2
+                or not isinstance(data.get("keys"), list)
+                or not all(isinstance(k, str) for k in data["keys"])):
+            raise ValueError("Unsupported or malformed dedup index")
+        return set(data["keys"])
 
     def _save_dedup_index(self, index: set) -> None:
-        """Persist deduplication index to disk."""
-        try:
-            with self._dedup_index_path.open("w", encoding="utf-8") as f:
-                json.dump(sorted(index), f, ensure_ascii=False, indent=2)
-        except Exception as e:
-            self.logger.warning(f"Failed to save dedup index: {e}")
+        with atomic_text_writer(self._dedup_index_path) as f:
+            json.dump({"version": 2, "keys": sorted(index)}, f, ensure_ascii=False)
 
     def clear_dedup_index(self) -> None:
-        """Clear persistent deduplication index file if it exists."""
-        try:
-            if self._dedup_index_path.exists():
-                self._dedup_index_path.unlink()
-                self.logger.info(f"Cleared dedup index: {self._dedup_index_path}")
-        except Exception as e:
-            self.logger.warning(f"Failed to clear dedup index: {e}")
+        with export_lock(Path(self.config.directory)):
+            self._recover_exports()
+            self._dedup_index_path.unlink(missing_ok=True)
+            sync_directory(Path(self.config.directory))
 
-    def _write_messages(self, messages: List[Message], fmt: str, filename_prefix: str) -> Path:
+    def _write_messages(self, messages: List[Message], fmt: str, filename_prefix: str, *, path: Optional[Path] = None) -> Path:
         """Write messages to a single file in the given format.
 
         参数:
@@ -163,8 +145,8 @@ class StorageManager:
             raise ValueError(f"Unsupported output format: {fmt}")
 
         if fmt == "json":
-            path = self._generate_filename(filename_prefix, "json")
-            with path.open("w", encoding="utf-8") as f:
+            path = path or self._generate_filename(filename_prefix, "json")
+            with atomic_text_writer(path) as f:
                 f.write("[\n")
                 for i, m in enumerate(messages):
                     json_str = json.dumps(self._message_to_dict(m), ensure_ascii=False, indent=2)
@@ -179,33 +161,33 @@ class StorageManager:
             return path
 
         if fmt == "csv":
-            path = self._generate_filename(filename_prefix, "csv")
+            path = path or self._generate_filename(filename_prefix, "csv")
             # 动态移除被排除的字段
-            default_fields = ["id", "sender", "content", "message_type", "timestamp", "confidence_score", "raw_ocr_text"]
+            default_fields = CORE_FIELDS
             try:
                 exclude = set((self.config and getattr(self.config, 'exclude_fields', []) ) or [])
             except Exception:
                 exclude = set()
             fieldnames = [f for f in default_fields if f not in exclude]
-            with path.open("w", encoding="utf-8", newline="") as f:
+            with atomic_text_writer(path, newline="") as f:
                 writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
                 writer.writeheader()
                 for m in messages:
-                    writer.writerow(self._message_to_dict(m))
+                    writer.writerow(csv_record(self._message_to_dict(m)))
             self.logger.info(f"Saved {len(messages)} messages to {path}")
             return path
 
         if fmt == "txt":
-            path = self._generate_filename(filename_prefix, "txt")
-            with path.open("w", encoding="utf-8") as f:
+            path = path or self._generate_filename(filename_prefix, "txt")
+            with atomic_text_writer(path) as f:
                 for m in messages:
                     f.write(self._format_txt_message(m) + "\n")
             self.logger.info(f"Saved {len(messages)} messages to {path}")
             return path
 
         # markdown format
-        path = self._generate_filename(filename_prefix, "md")
-        with path.open("w", encoding="utf-8") as f:
+        path = path or self._generate_filename(filename_prefix, "md")
+        with atomic_text_writer(path) as f:
             f.write(f"# WeChat Chat Export\n\n")
             for m in messages:
                 f.write(self._format_markdown_message(m) + "\n")
@@ -245,142 +227,160 @@ class StorageManager:
 
         return out
 
-    def save_messages(self, messages: List[Message], filename_prefix: str = "extraction") -> Path:
-        """Save messages to disk according to configured format.
+    @staticmethod
+    def _file_digest(path: Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
 
-        Returns the path of the written file.
-        """
-        messages = self._apply_output_filters(messages)
-
-        if self.config.enable_deduplication:
-            # First deduplicate within this batch
-            messages = self._deduplicate(messages)
-            # Then filter out messages already saved in previous runs
-            index = self._load_dedup_index()
-            filtered: List[Message] = []
-            for m in messages:
-                key = self._get_message_key(m)
-                if key not in index:
-                    filtered.append(m)
-                    index.add(key)
-            messages = filtered
-            # Persist updated index
-            self._save_dedup_index(index)
-        fmt = (self.config.format or "json").lower()
-        return self._write_messages(messages, fmt, filename_prefix)
-
-    def save_messages_multiple(self, messages: List[Message], filename_prefix: str, formats: List[str]) -> List[Path]:
-        """Save messages to multiple formats in one pass, sharing a single deduplication step.
-
-        参数:
-        - messages: 待保存的消息列表
-        - filename_prefix: 文件名前缀
-        - formats: 输出格式列表（如 ["json", "csv", "txt", "md"]）
-
-        返回: 所有生成文件的路径列表
-        """
-        # 规范化并去重格式顺序，保留用户传入顺序
-        allowed = {"json", "csv", "txt", "md"}
-        norm_formats: List[str] = []
-        for f in (formats or []):
-            lf = (f or "").lower()
-            if lf and lf not in norm_formats:
-                norm_formats.append(lf)
-        if not norm_formats:
-            # 回退到单一格式配置
-            norm_formats = [(self.config.format or "json").lower()]
-
-        invalid = [f for f in norm_formats if f not in allowed]
-        if invalid:
-            raise ValueError(f"Unsupported output formats: {', '.join(invalid)}")
-
-        messages = self._apply_output_filters(messages)
-
-        # 去重与索引过滤仅执行一次
-        if self.config.enable_deduplication:
-            messages = self._deduplicate(messages)
-            index = self._load_dedup_index()
-            filtered: List[Message] = []
-            for m in messages:
-                key = self._get_message_key(m)
-                if key not in index:
-                    filtered.append(m)
-                    index.add(key)
-            messages = filtered
-            self._save_dedup_index(index)
-
-        # 逐格式写入
-        paths: List[Path] = []
-        for fmt in norm_formats:
-            path = self._write_messages(messages, fmt, filename_prefix)
-            paths.append(path)
+    def _complete_export(self, staging: Path) -> list[Path]:
+        """Roll a prepared transaction forward, including after partial publication."""
+        manifest = json.loads((staging / "manifest.json").read_text(encoding="utf-8"))
+        if manifest.get("version") != 1:
+            raise ValueError("Unsupported export manifest")
+        root = Path(self.config.directory)
+        paths = []
+        for entry in manifest["files"]:
+            if any(Path(entry[k]).name != entry[k] for k in ("staged", "target")):
+                raise ValueError("Invalid path in export manifest")
+            source, target = staging / entry["staged"], root / entry["target"]
+            if target.exists():
+                if self._file_digest(target) != entry["sha256"]:
+                    raise FileExistsError(f"Export target differs from prepared data: {target.name}")
+            else:
+                if self._file_digest(source) != entry["sha256"]:
+                    raise ValueError("Prepared export checksum mismatch")
+                # Publish atomically without overwriting an existing file.
+                os.link(source, target)
+            paths.append(target)
+        sync_directory(root)
+        # Commit index only after every required format is durable.
+        if manifest["deduplicate"]:
+            self._save_dedup_index(self._load_dedup_index() | set(manifest["keys"]))
+        shutil.rmtree(staging)
+        sync_directory(root)
         return paths
 
-    def append_messages_to_file(self, messages: List[Message], file_path: Path, fmt: str) -> None:
-        """Append messages to an existing file.
-        
-        Args:
-            messages: List of messages to append.
-            file_path: Path to the target file.
-            fmt: Output format (json, csv, txt, md).
+    def _recover_exports(self) -> dict:
+        recovered = {}
+        root = Path(self.config.directory)
+        for staging in sorted(root.glob(".export-*")):
+            if (not re.fullmatch(r"\.export-[0-9a-f]{32}", staging.name)
+                    or not staging.is_dir() or staging.is_symlink()):
+                continue
+            manifest = staging / "manifest.json"
+            if not manifest.exists():
+                # No manifest means staging never finished, so nothing was published.
+                shutil.rmtree(staging)
+                continue
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            recovered[data["signature"]] = self._complete_export(staging)
+        return recovered
+
+    def save_messages(self, messages: List[Message], filename_prefix: str = "extraction") -> Path:
+        return self.save_messages_multiple(messages, filename_prefix, [self.config.format or "json"])[0]
+
+    def save_messages_multiple(self, messages: List[Message], filename_prefix: str, formats: List[str]) -> List[Path]:
+        """Stage all formats, publish complete files, then commit the dedup index.
+
+        A durable manifest supports retry after publication/index failures. A second
+        writer is rejected while the output directory is locked. Failed staging
+        changes neither visible exports nor the index.
         """
+        formats = list(dict.fromkeys((f or "").lower() for f in
+                                    (formats or [self.config.format or "json"])))
+        if not formats or any(f not in {"json", "csv", "txt", "md"} for f in formats):
+            raise ValueError("Unsupported output formats")
+        self._generate_filename(filename_prefix, formats[0])  # Validate prefix before staging.
+        messages = self._apply_output_filters(messages)
+        signature_data = [filename_prefix, formats, asdict(self.config),
+                          [m.stable_key() for m in messages],
+                          [self._message_to_dict(m) for m in messages]]
+        signature = hashlib.sha256(json.dumps(signature_data, sort_keys=True,
+                                              ensure_ascii=False).encode("utf-8")).hexdigest()
+        root = Path(self.config.directory)
+        with export_lock(root):
+            recovered = self._recover_exports()
+            if signature in recovered:
+                return recovered[signature]
+            if self.config.enable_deduplication:
+                messages = self._deduplicate(messages)
+                index = self._load_dedup_index()
+                messages = [m for m in messages if m.stable_key() not in index]
+            staging = root / f".export-{uuid4().hex}"
+            staging.mkdir(mode=0o700)
+            try:
+                files = []
+                for fmt in formats:
+                    target = self._generate_filename(filename_prefix, fmt)
+                    stage_path = staging / fmt
+                    self._write_messages(messages, fmt, filename_prefix, path=stage_path)
+                    files.append({"staged": fmt, "target": target.name,
+                                  "sha256": self._file_digest(stage_path)})
+                manifest = {"version": 1, "signature": signature, "files": files,
+                            "deduplicate": bool(self.config.enable_deduplication),
+                            "keys": [m.stable_key() for m in messages]}
+                with atomic_text_writer(staging / "manifest.json") as f:
+                    json.dump(manifest, f, ensure_ascii=False)
+                sync_directory(root)
+            except BaseException:
+                # A manifest may have committed before a directory-sync error.
+                # Retain prepared transactions so recovery can complete them.
+                if not (staging / "manifest.json").exists():
+                    shutil.rmtree(staging)
+                raise
+            return self._complete_export(staging)
+
+    def append_messages_to_file(self, messages, file_path, fmt):
+        """JSONL streams use .jsonl; a .json path always contains an array."""
+        file_path = Path(file_path)
         messages = self._apply_output_filters(messages)
         if not messages:
             return
-
-        fmt = (fmt or "json").lower()
-        if fmt not in {"json", "csv", "txt", "md"}:
-            raise ValueError(f"Unsupported output format: {fmt}")
-
-        # Ensure directory exists
         file_path.parent.mkdir(parents=True, exist_ok=True)
-
-        # For JSON, we use JSON Lines (one JSON object per line) for appendability
-        # Standard JSON array cannot be easily appended to without reading the whole file.
-        if fmt == "json":
-            with file_path.open("a", encoding="utf-8") as f:
+        fmt = fmt.lower()
+        with export_lock(file_path.parent):
+            if fmt in {'jsonl', 'json'} and file_path.suffix == '.jsonl':
+                rows = [self._message_to_dict(m) for m in messages]
+                with file_path.open('ab+') as f:
+                    if repair_jsonl_tail(f):
+                        self.logger.warning('Removing interrupted JSONL tail from %s', file_path.name)
+                    f.seek(0, 2)
+                    f.write(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows).encode('utf-8'))
+                    f.flush()
+                    os.fsync(f.fileno())
+                sync_directory(file_path.parent)
+                return
+            if fmt == 'json':
+                rows = read_records(file_path) if file_path.exists() else []
+                with atomic_text_writer(file_path) as f:
+                    json.dump(rows + [self._message_to_dict(m) for m in messages], f, ensure_ascii=False)
+                return
+            if fmt == 'csv':
+                fields = [k for k in CORE_FIELDS if k not in self.config.exclude_fields]
+                if file_path.exists() and file_path.stat().st_size:
+                    with file_path.open(newline='', encoding='utf-8') as f:
+                        if next(csv.reader(f)) != fields:
+                            raise ValueError('CSV schema differs; start a new output file')
+                header = not file_path.exists() or file_path.stat().st_size == 0
+                with file_path.open('a', encoding='utf-8', newline='') as f:
+                    writer = csv.DictWriter(f, fieldnames=fields)
+                    if header:
+                        writer.writeheader()
+                    for m in messages:
+                        writer.writerow(csv_record(self._message_to_dict(m)))
+                    f.flush()
+                    os.fsync(f.fileno())
+                return
+            if fmt not in {'txt', 'md'}:
+                raise ValueError(f'Unsupported append format: {fmt}')
+            with file_path.open('a', encoding='utf-8') as f:
                 for m in messages:
-                    # Compact JSON line
-                    json.dump(self._message_to_dict(m), f, ensure_ascii=False)
-                    f.write("\n")
-            return
-
-        if fmt == "csv":
-            # 动态移除被排除的字段
-            default_fields = ["id", "sender", "content", "message_type", "timestamp", "message_time", "confidence_score", "raw_ocr_text"]
-            try:
-                exclude = set((self.config and getattr(self.config, 'exclude_fields', []) ) or [])
-            except Exception:
-                exclude = set()
-            fieldnames = [f for f in default_fields if f not in exclude]
-            
-            # Check if file exists and is empty to write header
-            write_header = not file_path.exists() or file_path.stat().st_size == 0
-            
-            with file_path.open("a", encoding="utf-8", newline="") as f:
-                writer = csv.DictWriter(f, fieldnames=fieldnames)
-                if write_header:
-                    writer.writeheader()
-                for m in messages:
-                    writer.writerow(self._message_to_dict(m))
-            return
-
-        if fmt == "txt":
-            with file_path.open("a", encoding="utf-8") as f:
-                for m in messages:
-                    f.write(self._format_txt_message(m) + "\n")
-            return
-
-        if fmt == "md":
-            # Check if file exists and is empty to write header
-            write_header = not file_path.exists() or file_path.stat().st_size == 0
-            
-            with file_path.open("a", encoding="utf-8") as f:
-                if write_header:
-                    f.write(f"# WeChat Chat Export\n\n")
-                for m in messages:
-                    f.write(self._format_markdown_message(m) + "\n")
-            return
+                    f.write((self._format_txt_message(m) if fmt == 'txt' else self._format_markdown_message(m)) + '\n')
+                f.flush()
+                os.fsync(f.fileno())
 
     def _is_time_only_content(self, text: str) -> bool:
         """Detect if content is a pure time/date marker (e.g., chat separators).
@@ -448,11 +448,12 @@ class StorageManager:
         else:
             display_content = m.content
         
-        time_str = m.timestamp.isoformat()
+        time_str = "未知消息时间"
         if m.message_time:
-            time_str = f"{m.message_time.isoformat()} (Capture: {time_str})"
+            time_str = m.message_time.isoformat()
             
         header = f"- [{time_str}] **{m.sender}** ({m.message_type.value}): {display_content}"
+        header += f" (采集: {m.timestamp.isoformat()}; 来源: {m.time_source}; 精度: {m.time_precision})"
         lines = [header]
 
         # 引用气泡（优先在主行之前给出上下文）
@@ -510,11 +511,12 @@ class StorageManager:
         else:
             display_content = m.content
         
-        time_str = m.timestamp.isoformat()
+        time_str = "未知消息时间"
         if m.message_time:
             time_str = f"{m.message_time.isoformat()}"
             
         header = f"[{time_str}] {m.sender} ({m.message_type.value}): {display_content}"
+        header += f" (采集: {m.timestamp.isoformat()}; 来源: {m.time_source}; 精度: {m.time_precision})"
         lines = [header]
 
         # 引用气泡

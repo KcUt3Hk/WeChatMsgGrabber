@@ -1,159 +1,92 @@
-解决本地破解微信消息导致的合规问题：模拟滑动聊天窗口查看消息，进行OCR识别，解析为结构化的消息。
+# WeChatMsgGrabber 微信聊天记录获取助手
 
-v3.0版本更新
-- 优化OCR识别效率
-- 仅保留桌面应用
-- 优化UI
-<img width="500" height="1111" alt="image" src="https://github.com/user-attachments/assets/791572e3-c11c-4a0c-a874-6a05a3c6bd7f" />
+当前版本：**3.1.0-beta.1，预发布测试版**。
 
-注：AI建议每分钟40-60次，实际可以调得更高（个人测试120）；滑动次数上限，也可以调得更高（个人测试6万次），数字太小会限制识别的内容
-其他已知问题：图片识别暂无更好方案，可能会采用识别并截图保存的方案（未尝试）
+[![Python Tests](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml)
 
-v2.02版本更新
-- 日志中，增加任务总结（开始和结束时间/耗时；累计滚动次数/每分钟滚动次数；消息时长/最长连续/最长间隔；累计消息/我的消息/对方消息）
-- 其他细节优化
+[下载测试版及校验文件](https://github.com/KcUt3Hk/WeChatMsgGrabber/releases/tag/v3.1.0-beta.1)。GitHub Actions 已开启；已发布的原始提交已在 macOS 和 Linux 上分别通过 **185 项离线回归**、隐私扫描及发布快照构建，详见 [该提交的 CI 记录](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/runs/47100184435)。CI 不操作真实微信，也不替代完整识别质量或长跑验收。
 
-v2.0版本主要优化
-- 提高稳定性，经测试，连续10小时滑动和识别，稳定无异常；
-- 优化对分享内容的识别，如：消息卡片、小程序等；
-- 优化了消息去重逻辑，避免重复导出相同的消息；
-- 优化桌面应用UI和交互，增加暂停/继续扫描功能；
-- 等。
+通过已登录的微信桌面窗口截图、滚动和本地 OCR，将可见聊天内容导出为结构化文件。支持 Tkinter 桌面界面及 CLI、跨帧消息跟踪、协作暂停和检查点恢复。
 
-结构化的消息生成后，请自行借助第三方AI（如 ChatGPT、Gemini 等）进行分析。
-（原本计划发布的消息分析工具，开发出了demo，但觉得满足不了需求，又因为要开发其他项目，遂弃）
+本版本已完成离线回归和有限帧数的实际微信测试。完整识别准确率、媒体分类和长时间稳定性仍待验收；历史版本的长跑描述不作为当前版本保证。变更和验证范围见 [发布说明](RELEASE_NOTES.md) 与 [开发记录](docs/development_log.md)。
 
-说明：该程序完全借助AI开发。
+## 安装
 
-# 微信聊天记录获取助手（WeChatMsgGrabber）
-文档结构概览：
-1. 项目介绍
-2. 系统要求与依赖
-3. 使用指南
-   3.1 桌面应用
-4. 其他补充说明
+当前桌面运行验证范围为 **macOS arm64、Python 3.12、CPU 推理**。其他平台和 Python 版本尚未完成桌面验收。Python 需提供 Tkinter；离线逻辑测试在 macOS/Linux 上运行。
 
-下文命令以 python3 为示例；请根据本地环境（如 Windows 使用 py 或 python）适当调整。
-
----
-
-## 1. 项目介绍
-
-核心功能：
-- 从微信聊天窗口自动截屏，进行 OCR 识别并解析为结构化消息对象（Message）
-- 支持自动滚动、渐进式滑动与智能终止检测，覆盖基础与高级两类扫描方式
-- 提供简易桌面 UI（Tkinter），满足直观操作需求
-- 多格式导出（JSON/CSV/TXT/Markdown）与持久化去重索引，便于批量处理与复用
-
-主要技术栈与架构概述：
-- 语言与运行时：Python 3.12
-- 核心库：PaddleOCR、OpenCV、Pillow、pyautogui、pygetwindow、pandas、PyYAML
-- 前端/界面：Tkinter 简易桌面 UI
-
----
-
-## 2. 系统要求与依赖
-
-运行环境要求：
-- 操作系统：macOS 13 及以上（建议），需图形界面与必要权限可用。
-- 硬件建议：内存建议≥8GB；磁盘剩余空间≥2GB（用于 OCR 模型与导出）。
-- 权限：
-  - 系统设置 → 隐私与安全 → 屏幕录制：允许终端或 Python 解释器进行录屏；
-  - 系统设置 → 隐私与安全 → 辅助功能：允许终端或 Python 解释器控制鼠标/键盘与窗口；
-  - 建议将正在使用的终端或 Python 解释器加入上述权限白名单。
-
-核心依赖（requirements.txt）：
-- paddlepaddle>=2.4.0
-- paddleocr>=2.6.0
-- opencv-python>=4.5.0
-- Pillow>=8.0.0
-- pyautogui>=0.9.53
-- pygetwindow>=0.0.9
-- pandas>=1.3.0
-- PyYAML>=6.0
-
-依赖安装：
-```bash
-# 安装核心依赖（建议）
-python3 -m pip install -r requirements.txt
-```
-
----
-
-## 3. 使用指南
-
-### 3.1 桌面应用（推荐）
-
-- 安装依赖：`python3 -m pip install -r requirements.txt`；如缺 Pillow：`python3 -m pip install Pillow`
-- 启动：`python3 ui/simple_gui.py`
-- 核心流程：设置 `窗口标题` 或 `聊天区域 x,y,w,h` → 选择 `OCR 语言` 与 `输出目录` → 点击 `开始扫描`
-- 日志管理：每次开始自动生成 `scan_YYYYMMDD_HHMMSS.log`，顶部显示当前日志路径
-- 暂停/继续：扫描中可随时暂停（终止子进程但保留日志）；继续后在原日志追加；暂停超过 30 分钟自动停止
-- 速率控制：填写 `每分钟滚动 (spm)`；可选 `spm范围(min,max)`（如 `30,60`）以动态化速率；默认滚动间隔随机化并偶发微暂停
-- 预览：填写 `x,y,w,h` 后，开始前自动截取一次聊天区域预览图用于校准；也可点击“预览聊天区域”；框选操作后会自动刷新预览图。
-- 权限：确保“屏幕录制/辅助功能”已授权当前终端或 Python 解释器
-
----
-
-## 4. 其他补充说明
-
-常见问题（FAQ）：
-- 无法控制微信窗口：尝试以安全模式运行桌面应用；检查屏幕录制与辅助功能权限；在 CLI 提供 --chat-area 覆盖。
-- OCR 识别不稳定：调整截图区域或增加预处理（放大/去噪）；切换 OCR 语言；提升截图质量（窗口最大化）。
-- 退出码或脚本报错：多与权限/路径/依赖相关；优先确认解释器路径正确且已安装依赖。
-
-去重索引与合并工具：
-- 存储层在输出目录维护 .dedup_index.json，避免重复消息重复写入；支持 --clear-dedup-index 清空索引。
-- 合并工具（merge 脚本/功能）可汇总多个 JSON 文件并去重、排序后再输出为多种格式，适合批量归档与分析。
-
-附加说明：Desktop 应用退出码 -9 / PaddleX 预加载影响
-
-- 现象：某些桌面环境会在 Python 启动阶段预加载重型库（如 PaddleX/PaddleOCR），导致轻量脚本也被系统以 SIGKILL(-9) 终止。
-- 规避建议：
-  - 在终端直接运行脚本，并为 Python 启动追加 -S -E（禁用 site 模块加载与环境变量影响）。
-  - 使用调试脚本观察启动行为差异（解释器路径、sitecustomize/usercustomize 是否加载、是否触发重型库初始化）。
-  - 如无需 PaddleX，可在当前虚拟环境卸载以避免干扰。
-- 如必须在桌面应用中运行，尽量添加 -S -E 或设置 PYTHONNOUSERSITE=1。
- - 引擎初始化优化：默认采用识别分支（rec=True, det=False）以降低模型加载与内存占用；默认关闭 PaddleX 离线/缓存猴子补丁以减少额外预加载。
-
-时间分隔识别与自定义规则
-
-- 当启用 --exclude-time-only 或在配置中设置 output.exclude_time_only: true 时，存储层会过滤仅用于界面分隔的纯时间/日期消息。
-- 内置规则涵盖中文日期/时间、星期、相对日期、AM/PM 等常见形式；允许通过 config.yaml 的 output.time_only_patterns 追加自定义正则：
-
-```yaml
-output:
-  exclude_time_only: true
-  time_only_patterns:
-    - "^周[一二三四五六日天]\s*\d{1,2}:\d{2}$"     # 例如：周三 20:15
-    - "^昨天\s*\d{1,2}:\d{2}$"                   # 例如：昨天 18:30
-    - "^(?:AM|PM)\s*\d{1,2}:\d{2}$"              # AM/PM 无秒
-```
-
-离线清洗脚本（sanitize_export.py）
-
-已完成一次导出后，可对 JSON/CSV 进行离线清洗：去重、过滤纯时间、移除字段。例如：
+建议在新虚拟环境中安装，避免多个 OpenCV 发行包相互覆盖：
 
 ```bash
-python3 scripts/sanitize_export.py \
-  --input output/extraction_20251106_114448.json \
-  --exclude-fields confidence_score,raw_ocr_text \
-  --exclude-time-only \
-  --aggressive-dedup
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
+python -c "import tkinter, cv2; print(cv2.__version__)"
 ```
 
-合并导出（merge_exports.py）
+运行与测试依赖分开，并通过 `constraints-py312.txt` 固定隔离环境解析出的依赖版本。使用 PaddleOCR 3.3.1、PaddlePaddle 3.0.0、PaddleX 3.3.6，以及单一的 OpenCV contrib 4.10.0.84。该约束文件不包含下载摘要，验证范围为 macOS arm64 和 Python 3.12；首次 OCR 使用可能需要从模型提供方下载权重，发布包不包含模型或缓存。
 
-当多次运行生成了多个 JSON 导出文件，可用合并脚本统一合并、去重并导出为 JSON/CSV/Markdown：
+在 macOS“隐私与安全性”中，为实际运行的终端或 Python 解释器开启屏幕录制和辅助功能权限。
+
+## 使用
 
 ```bash
-python3 cli/merge_exports.py \
-  --inputs ./outputs/full_timeline/initial_full_timeline_20251106_193223.json \
-           ./outputs/auto_full/auto_wechat_scan_20251106_193600.json \
-  --outdir ./outputs/merged_full \
-  --formats json,csv \
-  --exclude-fields raw_ocr_text \
-  --exclude-time-only
+python ui/simple_gui.py
 ```
 
-说明：默认稳定键去重规则与存储层一致（优先 id，否则 sender|timestamp|content）；合并结果尝试按时间戳排序，无法解析的条目保持相对顺序。
+打开目标微信会话，设置窗口标题或聊天区域，先检查预览范围，再开始扫描。扫描期间保持目标会话和窗口位置稳定。绿色气泡保护默认开启，预览与扫描沿用同一保护设置。
+
+CLI 示例，仅扫描当前准备好的会话区域：
+
+```bash
+python cli/auto_wechat_scan.py --direction up --max-scrolls 6 \
+  --max-scrolls-per-minute 20 --formats json,csv,txt,md --output output
+```
+
+- **暂停/继续**：当前批次写盘后确认暂停，继续使用同一进程。
+- **停止**：等待当前批次收尾，保存检查点和最终导出。
+- **重启恢复**：在界面选择已有检查点，或运行下方命令；需保持原会话、区域和最后视口。无法匹配时停止并保留数据。
+
+```bash
+python cli/auto_wechat_scan.py --resume output/.sessions/任务ID/checkpoint.json
+```
+
+`--dry-run` 不写消息、媒体、检查点或诊断日志。使用 `--privacy-mode full-local` 会明确关闭绿色气泡保护；颜色保护仅覆盖命中的可见气泡，不能代替用户检查采集范围。
+
+## 导出与数据
+
+- 最终 JSON 是数组，实时文件为 JSONL；CSV 与 JSON 共用核心字段，另支持 TXT 和 Markdown。
+- `captured_at` 和兼容别名 `timestamp` 表示采集时间；`message_time` 表示可推断的界面消息时间，未知时为 null，同时记录来源和精度。
+- 通过位置、顺序、锚点及独立截图位移关联同一消息。缺少证据时保留观测；不同时间或位置的合法同文消息分开保存。
+- `.sessions/` 包含本地恢复数据。导出文件、媒体和日志可能包含聊天内容，应自行保管；发布快照不包含这些文件。
+
+合并既有导出：
+
+```bash
+python cli/merge_exports.py --inputs output/batch-a.json output/batch-b.jsonl \
+  --outdir output/merged --formats json,csv
+```
+
+默认不做全局内容合并。显式使用 `--aggressive-dedup` 可能移除合法重复消息。
+
+## 开发与验证
+
+```bash
+python -m pip install -r requirements-test.txt
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests -m unit
+python scripts/privacy_scan.py --fail-on-warning
+```
+
+离线测试不操作真实桌面，也不下载 OCR 模型。合成数据及评分说明见 [识别基准](benchmarks/p1_synthetic_v1/README.md)；使用标注文字的解析测试不等同于 OCR 准确率。完整开发依赖使用 `requirements-dev.txt`。
+
+## 发布范围
+
+```bash
+python scripts/prepare_release.py
+```
+
+发布工具按明确清单生成 `dist/github-release/` 和可重复构建的源码 ZIP，保留 `.github` 工作流、合成测试与文档。真实截图、实测报告、个人配置、日志、缓存、旧备份及 Git 历史均不进入快照；仅允许校验和匹配且无额外元数据的合成基准 PNG。
+
+个人词条应放在本地私有清单，通过 `--denylist-file` 传入扫描或打包工具，不能写进公开代码。扫描结果不回显敏感原文。详细流程见 [发布流程](docs/release_process.md)。
+
+项目沿用现有许可状态，本版本未新增通用开源许可证。第三方依赖适用各自的许可证。

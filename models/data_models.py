@@ -1,12 +1,14 @@
 """
 Core data models for WeChatMsgGraber.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from typing import List, Optional
 import uuid
 import re
+import hashlib
+import json
 
 
 class MessageType(Enum):
@@ -56,22 +58,25 @@ class Message:
     quote_meta: Optional["QuoteMeta"] = None
     # 原始区域信息（用于图片/视频消息的后续处理，如截图保存或点击交互）
     original_region: Optional["Rectangle"] = None
+    conversation_id: str = ""
+    # Assigned only after adjacent-frame alignment, never inferred from content alone.
+    dedup_id: Optional[str] = None
+    observation_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+
+    display_time: Optional[str] = None
+    time_source: str = "unknown"
+    time_precision: str = "unknown"
+    time_inferred: Optional[bool] = None
 
     def stable_key(self) -> str:
-        """Return a stable deduplication key for this message.
+        """Versioned, conversation-scoped identity, independent of inferred time.
 
-        Priority: explicit id (非随机 UUID)。
-        Fallback: sender|rounded_timestamp|trimmed content
-
-        函数级注释：
-        - 历史实现优先使用 id 作为去重键，但在实际扫描中 id 多为临时生成的 uuid4，导致跨帧重复无法去重；
-        - 为兼容测试与业务期望，这里仅当 id 不是随机 UUID（例如来自上游系统的稳定主键）时才使用；
-        - 否则回退到 sender + 秒级时间戳 + 去空白后的 content，以提升同一轮扫描内的稳定性。
+        Random parser UUIDs identify observations. FrameMessageTracker links only
+        verified overlaps via dedup_id; uncertain repeats keep separate identities.
         """
-        if self.id:
-            return str(self.id)
-
-        return f"{self.sender}|{self.timestamp.isoformat()}|{self.content.strip()}"
+        identity = self.dedup_id or self.id or self.observation_id
+        value = json.dumps([self.conversation_id, identity], ensure_ascii=False)
+        return "v2:" + hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 @dataclass

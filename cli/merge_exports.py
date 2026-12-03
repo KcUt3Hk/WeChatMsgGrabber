@@ -23,11 +23,17 @@
 import argparse
 import csv
 import datetime as dt
+import uuid
 import json
 import os
 import re
 from typing import Dict, List, Tuple, Iterable
 
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from services.message_codec import read_records, csv_record, csv_fields
 
 def _ensure_dir(path: str) -> None:
     """确保输出目录存在。
@@ -99,8 +105,8 @@ def _stable_key(msg: Dict) -> str:
     """计算消息的稳定去重键。
 
     规则:
-    - 优先使用 id（非空）: "id:<id>"。
-    - 否则使用 "sender|timestamp|content" 组合（均为规范化值，时间戳到秒级）。
+    - 优先使用导出的 dedup_key，再使用带会话作用域的 dedup_id/id。
+    - 历史记录缺少身份字段时保守保留，不凭内容和推断时间删除。
 
     参数:
         msg: 消息字典，期望包含 sender/content/timestamp 等键。
@@ -110,13 +116,12 @@ def _stable_key(msg: Dict) -> str:
     """
     if msg is None:
         return ""
-    mid = str(msg.get("id", "")).strip()
+    if msg.get("dedup_key"):
+        return str(msg["dedup_key"])
+    mid = str(msg.get("dedup_id") or msg.get("id", "")).strip()
     if mid:
-        return f"id:{mid}"
-    sender = _normalize_text(msg.get("sender", "")).lower()
-    ts = _normalize_timestamp(msg.get("timestamp", ""))
-    content = _normalize_text(msg.get("content", ""))
-    return f"{sender}|{ts}|{content}"
+        return f"id:{msg.get('conversation_id', '')}:{mid}"
+    return f"legacy-observation:{uuid.uuid4()}"
 
 
 def _aggressive_key(msg: Dict) -> str:
@@ -130,7 +135,7 @@ def _aggressive_key(msg: Dict) -> str:
     """
     sender = _normalize_text(msg.get("sender", "")).lower()
     content = _normalize_text(msg.get("content", ""))
-    return f"{sender}|{content}"
+    return f"{msg.get('conversation_id', '')}|{sender}|{content}"
 
 
 def _is_time_only_separator(text: str) -> bool:
@@ -183,15 +188,7 @@ def load_messages_from_file(path: str) -> List[Dict]:
     返回:
         消息字典列表；解析失败时返回空列表。
     """
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, list):
-            return [d for d in data if isinstance(d, dict)]
-        return []
-    except Exception as e:
-        print(f"[WARN] 加载失败: {path} -> {e}")
-        return []
+    return read_records(path)
 
 
 def discover_input_files(inputs: Iterable[str]) -> List[str]:
@@ -211,13 +208,13 @@ def discover_input_files(inputs: Iterable[str]) -> List[str]:
         if not p:
             continue
         p = os.path.abspath(p)
-        if os.path.isfile(p) and p.lower().endswith(".json"):
+        if os.path.isfile(p) and p.lower().endswith((".json", ".jsonl")):
             files.append(p)
         elif os.path.isdir(p):
             for name in sorted(os.listdir(p)):
                 fp = os.path.join(p, name)
-                if os.path.isfile(fp) and fp.lower().endswith(".json"):
-                    if os.path.basename(fp) == ".dedup_index.json":
+                if os.path.isfile(fp) and fp.lower().endswith((".json", ".jsonl")):
+                    if os.path.basename(fp).startswith("."):
                         continue
                     files.append(fp)
     # 去重
@@ -269,12 +266,16 @@ def merge_messages(
 
     # 尝试按时间戳排序（解析失败的保持相对顺序）
     def _ts_key(m: Dict) -> Tuple[int, str]:
-        ts = _normalize_timestamp(m.get("timestamp", ""))
+        ts = m.get('message_time')
+        if not ts:
+            return (1, '')
         try:
-            dt_obj = dt.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S")
-            return (0, dt_obj.isoformat())
-        except Exception:
-            return (1, ts)
+            value = dt.datetime.fromisoformat(ts)
+            if value.tzinfo:
+                value = value.astimezone(dt.timezone.utc)
+            return (0, value.isoformat())
+        except ValueError:
+            return (1, '')
 
     merged_sorted = sorted(merged, key=_ts_key)
     print(f"[INFO] 已加载 {total_loaded} 条，合并后 {len(merged_sorted)} 条（去重后）。")
@@ -323,27 +324,12 @@ def save_csv(messages: List[Dict], out_path: str) -> None:
         messages: 消息列表。
         out_path: 输出文件路径。
     """
-    if not messages:
-        # 写入空文件避免后续流程报错
-        with open(out_path, "w", encoding="utf-8", newline="") as f:
-            pass
-        print(f"[WARN] 无消息可写入 CSV: {out_path}")
-        return
-
-    # 常见字段顺序优先；其余字段按字母序补充
-    common = ["id", "sender", "content", "message_type", "timestamp", "confidence_score"]
-    keys = list(messages[0].keys())
-    # 合并顺序：common（存在的） + 其余（字母序）
-    ordered = [k for k in common if k in keys]
-    extra = sorted([k for k in keys if k not in ordered])
-    fieldnames = ordered + extra
-
-    with open(out_path, "w", encoding="utf-8", newline="") as f:
+    fieldnames = csv_fields(messages)
+    with open(out_path, 'w', encoding='utf-8', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
-        for m in messages:
-            writer.writerow({k: m.get(k, "") for k in fieldnames})
-    print(f"[INFO] 写入 CSV: {out_path}")
+        for row in messages:
+            writer.writerow(csv_record({key: row.get(key) for key in fieldnames}))
 
 
 def parse_args() -> argparse.Namespace:
@@ -402,7 +388,7 @@ def main() -> None:
         with open(md_path, "w", encoding="utf-8") as f:
             f.write("# 合并导出（部分片段）\n\n")
             for m in msgs:
-                ts = m.get("timestamp", "")
+                ts = m.get("message_time") or ""
                 sender = m.get("sender", "")
                 content = m.get("content", "")
                 f.write(f"- [{ts}] {sender}: {content}\n")

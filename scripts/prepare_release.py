@@ -2,62 +2,36 @@
 # -*- coding: utf-8 -*-
 
 import os
-import shutil
+import argparse
 import subprocess
 import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DIST_DIR = PROJECT_ROOT / "dist" / "github-release"
-
-EXCLUDE_NAMES = {
-    ".git",
-    "output",
-    "outputs",
-    "reports",
-    "profiles",
-    "config.json",
-    "ui_config.json",
-    ".DS_Store",
-}
+sys.path.insert(0, str(PROJECT_ROOT))
+from scripts.release_manifest import build_snapshot, source_archive
 
 def run_privacy_scan(base_dir: Path) -> int:
     cmd = [sys.executable, str(PROJECT_ROOT / "scripts" / "privacy_scan.py"), "--base-dir", str(base_dir), "--fail-on-warning"]
     return subprocess.call(cmd)
 
-def copy_tree_sanitized(src: Path, dst: Path) -> None:
-    if dst.exists():
-        shutil.rmtree(dst)
-    dst.mkdir(parents=True, exist_ok=True)
-    for root, dirs, files in os.walk(src):
-        # Normalize relative path
-        rel = Path(root).relative_to(src)
-        # Skip excluded directories
-        dirs[:] = [d for d in dirs if d not in EXCLUDE_NAMES and not d.startswith(".")]
-        for name in files:
-            if name in EXCLUDE_NAMES:
-                continue
-            # Skip compiled/cache files
-            if name.endswith((".log", ".pyc")):
-                continue
-            src_fp = Path(root) / name
-            dst_dir = dst / rel
-            dst_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src_fp, dst_dir / name)
+def copy_tree_sanitized(src: Path, dst: Path, *, private_terms=()):
+    return build_snapshot(src, dst, private_terms=private_terms)
 
 def main() -> int:
-    print(f"Preparing sanitized release at: {DIST_DIR}")
-    copy_tree_sanitized(PROJECT_ROOT, DIST_DIR)
-    # Ensure example configs exist in dist
-    for ex in ("config.example.json", "ui_config.example.json"):
-        shutil.copy2(PROJECT_ROOT / ex, DIST_DIR / ex)
-    # Run privacy scan on dist copy (fail on warnings)
-    code = run_privacy_scan(DIST_DIR)
-    if code != 0:
-        print("Privacy scan failed. Please review reports before publishing.")
-        return code
-    print("Sanitized release prepared successfully.")
-    print(f"Next: review {DIST_DIR} and push to GitHub after confirmation.")
+    parser = argparse.ArgumentParser(description='Build an audited source snapshot and reproducible ZIP')
+    parser.add_argument('--output', type=Path, default=DIST_DIR)
+    parser.add_argument('--denylist-file', type=Path, help='Private local terms; never published')
+    args = parser.parse_args()
+    terms = args.denylist_file.read_text().splitlines() if args.denylist_file else ()
+    manifest = copy_tree_sanitized(PROJECT_ROOT, args.output, private_terms=terms)
+    version = (PROJECT_ROOT / 'VERSION').read_text().strip()
+    archive = args.output.parent / f'WeChatMsgGrabber-{version}-source.zip'
+    digest = source_archive(args.output, archive)
+    print(f"Audited source snapshot: {manifest['file_count']} files; tree SHA256 {manifest['tree_sha256']}")
+    print(f"Source ZIP SHA256 {digest}")
+    print('No repository upload is performed by this command.')
     return 0
 
 if __name__ == "__main__":

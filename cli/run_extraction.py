@@ -131,11 +131,12 @@ def main():
     reporter = None if args.no_progress else ProgressReporter(logging.getLogger("progress"))
 
     # Optionally clear persistent dedup index
-    if args.clear_dedup_index:
+    if args.clear_dedup_index and not args.dry_run:
         from services.storage_manager import StorageManager
         StorageManager(app_cfg.output).clear_dedup_index()
 
     controller = MainController()
+    controller.save_media = not args.dry_run
     # Apply OCR language from CLI or config
     try:
         if args.ocr_lang:

@@ -36,6 +36,7 @@ if PROJECT_ROOT not in sys.path:
 from controllers.main_controller import MainController
 from services.advanced_scroll_controller import AdvancedScrollController
 from services.storage_manager import StorageManager
+from services.message_tracker import FrameMessageTracker
 from models.config import OutputConfig
 from models.data_models import Message
 
@@ -139,7 +140,7 @@ class FullTimelineScanner:
             format="json",
             enable_deduplication=True,
             exclude_time_only=True,
-            aggressive_dedup=True,
+            aggressive_dedup=False,
             exclude_fields=[],
         )
         self.storage = StorageManager(output_config=output_cfg)
@@ -147,6 +148,7 @@ class FullTimelineScanner:
         # 状态缓存
         self._stop_flag = False
         self._last_saved_keyset: set[str] = set()
+        self._tail_tracker = FrameMessageTracker("down")
 
     def _setup_logging(self, verbose: bool):
         """配置日志输出格式与级别。
@@ -411,6 +413,7 @@ class FullTimelineScanner:
                     self.logger.info(f"已生成文件: {p}")
         except Exception as e:
             self.logger.error(f"保存消息失败：{e}")
+            raise
 
         # 更新本地已保存键集合（用于尾部增量去重）
         try:
@@ -439,7 +442,7 @@ class FullTimelineScanner:
         while not self._stop_flag:
             try:
                 # 单次提取当前视图的消息列表
-                new_msgs: List[Message] = self.main_controller.run_once()
+                new_msgs: List[Message] = self.main_controller.run_once(tracker=self._tail_tracker)
                 if not new_msgs:
                     time.sleep(self.tail_poll_interval)
                     continue

@@ -89,11 +89,12 @@ def main():
 
     try:
         # 可选：清除持久化去重索引
-        if args.clear_dedup_index:
+        if args.clear_dedup_index and not args.dry_run:
             StorageManager(app_cfg.output).clear_dedup_index()
             logger.info("已清空持久化去重索引文件")
 
         controller = MainController()
+        controller.save_media = not args.dry_run
 
         # 应用 OCR 语言覆盖
         try:
@@ -262,13 +263,15 @@ def main():
         try:
             out_dir_path.mkdir(parents=True, exist_ok=True)
             for fmt in active_formats:
-                rt_paths[fmt] = out_dir_path / f"{rt_filename_base}.{fmt}"
+                rt_paths[fmt] = out_dir_path / f"{rt_filename_base}.{'jsonl' if fmt == 'json' else fmt}"
             if rt_paths:
                 logger.info(f"实时输出已启用，文件路径: {[str(p) for p in rt_paths.values()]}")
         except Exception as e:
             logger.warning(f"无法创建实时输出目录，将跳过实时保存: {e}")
 
         def on_batch_parsed(new_msgs):
+            if args.dry_run:
+                return
             """实时处理回调：过滤并追加写入文件"""
             if not new_msgs:
                 return

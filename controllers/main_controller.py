@@ -19,6 +19,7 @@ from services.image_validator import ImageValidator
 from services.image_deduplicator import ImageDeduplicator
 from services.config_manager import ConfigManager
 from services.storage_manager import StorageManager
+from services.message_tracker import FrameMessageTracker
 from models.config import AppConfig, OutputConfig
 from ui.progress import ProgressReporter
 
@@ -32,12 +33,13 @@ class MainController:
         self.pre = ImagePreprocessor()
         self.ocr = OCRProcessor()
         self.parser = MessageParser()
+        self.save_media = True
         # 初始化图片去重器
         self.deduplicator = ImageDeduplicator(threshold=5)
         self.last_scroll_stats: dict | None = None
         self._images_output_dir: str | None = None
 
-    def run_once(self) -> List[Message]:
+    def run_once(self, tracker: FrameMessageTracker | None = None) -> List[Message]:
         """Run a single extraction cycle on current chat view.
 
         Returns:
@@ -102,6 +104,8 @@ class MainController:
 
         # Parse text regions into messages
         messages = self.parser.parse(text_regions)
+        if tracker is not None:
+            tracker.assign(messages, self.ocr._get_image_hash(img), frame_size=img.size)
 
         # 自动保存图片消息（使用消息ID命名）
         if img and messages:
@@ -191,6 +195,7 @@ class MainController:
 
         messages: List[Message] = []
         seen_keys = set()
+        tracker = FrameMessageTracker(direction.lower())
         consecutive_misses = 0
         max_consecutive_misses = 3
         batches_done = 0
@@ -217,14 +222,6 @@ class MainController:
 
             # 捕获聊天区域截图（若失败尝试一次窗口重定位/激活再重试）
             screenshot = self.scroll.capture_current_view()
-            if screenshot:
-                # DEBUG: Save every screenshot to verify capture content
-                debug_dir = os.path.join(os.getcwd(), "output", "debug_screenshots")
-                os.makedirs(debug_dir, exist_ok=True)
-                debug_path = os.path.join(debug_dir, f"scan_batch_{batches_done}_{int(time.time())}.png")
-                screenshot.save(debug_path)
-                self.logger.info(f"DEBUG: Saved batch screenshot to {debug_path}")
-
             if not screenshot:
                 self.logger.warning("首次截图失败，尝试重定位/激活窗口后重试……")
                 try:
@@ -276,6 +273,8 @@ class MainController:
             except Exception as e:
                 self.logger.error(f"消息解析失败：{e}")
                 new_messages = []
+
+            tracker.assign(new_messages, self.ocr._get_image_hash(screenshot), frame_size=screenshot.size)
 
             # 自动保存图片消息（使用消息ID命名，便于后续关联）
             if screenshot and new_messages:
@@ -395,90 +394,10 @@ class MainController:
         
         self.logger.info("滑动到顶部完成")
 
-    def _fill_message_times(self, messages: List[Message], direction: str = "up") -> None:
-        """Post-process messages to fill in 'message_time' based on System timestamps.
-        
-        Logic:
-        1. Sort messages in chronological order (Oldest -> Newest).
-           - If direction='up' (scanning history), the captured list is [Newest...Oldest]. So reverse it.
-           - If direction='down' (scanning new), the captured list is [Oldest...Newest]. Keep it.
-           - Actually, let's rely on capture timestamp if available? 
-             Capture timestamp for 'up' scan: Index 0 (Newest) has EARLIEST capture time? 
-             Wait, if we scroll UP, we capture Newest first.
-             So Index 0 is Newest. Index N is Oldest.
-             So Index 0 was captured at T0. Index N captured at T1.
-             So T0 < T1.
-             So Capture Time: Index 0 (Oldest timestamp) -> Index N (Newest timestamp).
-             BUT Semantic Time: Index 0 (Newest Msg) -> Index N (Oldest Msg).
-             So Capture Time is INVERSE to Semantic Time for 'up' scan.
-        
-        2. Iterate Oldest -> Newest.
-        3. Maintain current context date/time.
-        4. If System msg with time found, update context.
-        5. Assign context to subsequent messages.
-        """
-        if not messages:
-            return
-
-        # Determine processing order to be Old -> New
-        # If direction is 'up' (default), messages are [Newest ... Oldest].
-        # So we need to process in REVERSE order to go Old -> New.
-        # If direction is 'down', messages are [Oldest ... Newest].
-        
-        # However, advanced_scan_chat_history might return them in capture order.
-        # Let's assume the list `messages` is in Capture Order.
-        # If direction='up': Capture Order = New -> Old.
-        # If direction='down': Capture Order = Old -> New.
-        
-        ordered_indices = range(len(messages))
-        if direction == "up":
-            ordered_indices = range(len(messages) - 1, -1, -1)
-        
-        current_time = datetime.now()
-        # Initial guess: Scan start time? Or just use Now.
-        # Better: Scan backwards (New->Old) to find the FIRST system timestamp?
-        # No, System timestamps appear ABOVE messages (Old side).
-        # So we must traverse Old -> New.
-        
-        # We need a reference date. Usually Today.
-        scan_date = datetime.now()
-        current_context_time = scan_date
-        
-        # Traverse Old -> New
-        for i in ordered_indices:
-            msg = messages[i]
-            if msg.message_type == MessageType.SYSTEM:
-                # Try to parse
-                parsed = MessageParser.parse_wechat_time(msg.content, scan_date)
-                # If parsed time is different from reference (meaning it found a time), update context
-                # Note: parse_wechat_time returns reference_date if failure.
-                # But we might have "Yesterday 10:00".
-                # To detect if it WAS parsed, we can check if it's different OR check content pattern again?
-                # The parser logic already handles this.
-                # But wait, if we pass scan_date, and it returns scan_date, we don't know if it parsed "Today Now" or failed.
-                # But "System" messages usually contain time.
-                # Let's assume if it's System, we update context.
-                # But sometimes System msg is "You recalled a message".
-                # We should only update if it looks like time.
-                
-                # Check if it looks like time (using the parser's internal helper would be nice, but it's private)
-                # We'll just trust parse_wechat_time to return a reasonable time.
-                # To be safe, let's only update if the content looks like time.
-                # Re-implement simple check? Or make `_is_timestamp_line` public?
-                # I'll rely on the fact that if it parses, it's good.
-                # But we need to distinguish "Failed to parse" (returned ref date) from "Parsed Today".
-                # We can check if content matches time patterns.
-                
-                is_time = False
-                import re
-                pats = [r"\d{1,2}:\d{2}", r"昨天", r"今天", r"星期", r"年.+月.+日"]
-                if any(re.search(p, msg.content) for p in pats):
-                    parsed = MessageParser.parse_wechat_time(msg.content, scan_date)
-                    current_context_time = parsed
-                    msg.message_time = current_context_time
-            else:
-                # Assign current context time
-                msg.message_time = current_context_time
+    def _fill_message_times(self, messages, direction='up'):
+        # Times are resolved in visual frame order; reversing a captured list would
+        # invent times for messages that precede the first visible separator.
+        return
 
     def _save_image_messages(self, messages: List[Message], screenshot: Image.Image) -> None:
         """Save image messages to disk using their message ID as filename.
@@ -487,6 +406,8 @@ class MainController:
             messages: List of parsed messages from the current screenshot.
             screenshot: The screenshot image (PIL Image).
         """
+        if not getattr(self, 'save_media', True):
+            return
         try:
             # 检查截图分辨率是否合规 (用户建议最小 800x600)
             if screenshot.width < 800 or screenshot.height < 600:
@@ -622,6 +543,9 @@ class MainController:
         spm_range: Optional[tuple] = None,
         on_batch_parsed: Optional[callable] = None,
         output_dir: Optional[str] = None,
+        session=None,
+        save_media: bool = True,
+        privacy_mode: str = 'protect-self',
     ) -> List[Message]:
         """
         高级聊天历史扫描 - 使用渐进式滑动和智能终止检测
@@ -644,8 +568,10 @@ class MainController:
         """
         from typing import Optional, Callable
         
-        messages: List[Message] = []
-        seen_keys = set()
+        messages: List[Message] = list(session.messages) if session else []
+        seen_keys = {m.stable_key() for m in messages}
+        if session:
+            self.parser.reference_time = datetime.fromisoformat(session.state['reference_time'])
 
         if output_dir:
             self._images_output_dir = str(output_dir)
@@ -656,35 +582,8 @@ class MainController:
             for msg in raw_messages:
                 # 转换为标准消息格式并去重
                 if isinstance(msg, dict):
-                    mtype_raw = msg.get('message_type', MessageType.TEXT)
-                    if isinstance(mtype_raw, MessageType):
-                        mtype = mtype_raw
-                    else:
-                        try:
-                            mtype = MessageType(mtype_raw)
-                        except Exception:
-                            mtype = MessageType.TEXT
-
-                    ts_raw = msg.get('timestamp')
-                    if isinstance(ts_raw, datetime):
-                        ts = ts_raw
-                    elif isinstance(ts_raw, str):
-                        try:
-                            ts = datetime.fromisoformat(ts_raw)
-                        except Exception:
-                            ts = datetime.now()
-                    else:
-                        ts = datetime.now()
-
-                    message_obj = Message(
-                        id=msg.get('id') or str(uuid.uuid4()),
-                        sender=msg.get('sender', '未知'),
-                        content=msg.get('content', ''),
-                        message_type=mtype,
-                        timestamp=ts,
-                        confidence_score=float(msg.get('confidence_score', 0.0)),
-                        raw_ocr_text=msg.get('raw_ocr_text', msg.get('content', ''))
-                    )
+                    from services.message_codec import message_from_record
+                    message_obj = message_from_record(msg)
                 else:
                     message_obj = msg
                 
@@ -696,13 +595,11 @@ class MainController:
 
         # 初始化高级滚动控制器（允许 CLI/调用方覆盖滚动参数）
         def _on_state_callback(state):
-            # 1. 自动保存图片消息
-            if "messages" in state and state["messages"] and state["screenshot"]:
-                self._save_image_messages(state["messages"], state["screenshot"])
-            
             # 2. 实时处理消息并回调
             if "messages" in state and state["messages"]:
                 new_msgs = _process_batch_messages(state["messages"])
+                if session:
+                    session.commit(new_msgs, state['tracker'], state['view'], state['counts'])
                 if new_msgs:
                     messages.extend(new_msgs)
                     # 触发外部回调（如实时保存）
@@ -710,6 +607,8 @@ class MainController:
                         try:
                             on_batch_parsed(new_msgs)
                         except Exception as e:
+                            if session:
+                                raise
                             self.logger.warning(f"on_batch_parsed 回调执行失败: {e}")
                     
                     # 实时更新进度
@@ -719,6 +618,8 @@ class MainController:
                             messages_parsed_delta=len(new_msgs)
                         )
             
+            if session and not state.get('messages'):
+                session.commit([], state['tracker'], state['view'], state['counts'])
             # Debug: save full screenshot if needed
             if state.get("screenshot"):
                 pass
@@ -735,6 +636,12 @@ class MainController:
         # 注入现有的 OCR 和 Parser 实例，避免重复初始化导致资源浪费或冲突
         advanced_scroll.ocr = self.ocr
         advanced_scroll.parser = self.parser
+        advanced_scroll.session = session
+        advanced_scroll.capture_guard = getattr(self, "capture_guard", None)
+        advanced_scroll.save_media = save_media and getattr(self, "save_media", True)
+        advanced_scroll.privacy_mode = privacy_mode
+        if output_dir:
+            advanced_scroll._images_output_dir = output_dir
         
         # 动态速率限制（若提供上限）
         try:
@@ -762,9 +669,13 @@ class MainController:
             window = advanced_scroll.locate_wechat_window()
             if not window:
                 self.logger.warning("无法定位微信窗口，且未提供聊天区域覆盖，高级扫描终止。")
+                if session:
+                    raise RuntimeError("无法定位微信窗口，且未提供聊天区域覆盖，高级扫描终止。")
                 return messages
             if window and not advanced_scroll.activate_window():
                 self.logger.warning("无法激活微信窗口，高级扫描终止。")
+                if session:
+                    raise RuntimeError("无法激活微信窗口，高级扫描终止。")
                 return messages
 
         if reporter:
@@ -774,6 +685,8 @@ class MainController:
         if not self.ocr.is_engine_ready():
             if not self.ocr.initialize_engine():
                 self.logger.warning("OCR引擎初始化失败，高级扫描终止。")
+                if session:
+                    raise RuntimeError("OCR引擎初始化失败，高级扫描终止。")
                 if reporter:
                     reporter.finish(success=False)
                 return messages
@@ -798,6 +711,8 @@ class MainController:
             self.logger.info("用户中断高级扫描")
         except Exception as e:
             self.logger.error(f"高级扫描失败: {e}")
+            if session:
+                raise
         finally:
             # 无论成功或失败（包括中断），都尝试获取统计信息
             try:
@@ -1023,6 +938,7 @@ class MainController:
                     self.logger.info(f"结果已保存到: {path}")
             except Exception as e:
                 self.logger.error(f"保存失败: {e}")
+                raise
         else:
             self.logger.info("无可保存的消息结果。")
         return messages

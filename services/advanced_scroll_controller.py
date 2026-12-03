@@ -7,6 +7,10 @@ import random
 import logging
 import os
 import uuid
+from datetime import datetime
+from pathlib import Path
+from services.atomic_io import atomic_image_save
+from services.native_scroll import scroll_pixels
 from typing import Optional, Tuple, List, Dict, Any
 import pyautogui
 from PIL import Image
@@ -19,6 +23,7 @@ from services.ocr_processor import OCRProcessor
 from services.image_validator import ImageValidator
 from services.image_deduplicator import ImageDeduplicator
 from services.config_manager import ConfigManager
+from services.message_tracker import FrameMessageTracker
 
 
 class AdvancedScrollController(AutoScrollController):
@@ -67,6 +72,15 @@ class AdvancedScrollController(AutoScrollController):
         # - 现改为成员变量，并在 progressive_scroll 启动时按需初始化。
         self.ocr = None
         self.parser = None
+        self.message_tracker = FrameMessageTracker()
+        self._motion_image = None
+        self.session = None
+        self.capture_guard = None
+        self.save_media = True
+        self.privacy_mode = 'protect-self'
+        self._protected_regions = []
+        self.counts = {'detected_messages': 0, 'dedup_removed': 0, 'empty_ocr_frames': 0,
+                       'privacy_regions': 0, 'privacy_filtered_regions': 0, 'verified_motion_frames': 0}
         
         # 滚动状态跟踪
         self.scroll_history: List[Dict[str, Any]] = []
@@ -98,9 +112,16 @@ class AdvancedScrollController(AutoScrollController):
         """
         results = []
         self.scroll_history = []
+        self._motion_image = None
+        if self.session and self.session.state.get('tracker'):
+            self.message_tracker = FrameMessageTracker.restore(self.session.state['tracker'])
+            self.counts.update(self.session.state.get('counts', {}))
+        else:
+            self.message_tracker = FrameMessageTracker(direction)
         self.start_time = time.time()
         # 如启用看门狗则启动后台心跳线程
-        self.start_watchdog()
+        if not self.session:
+            self.start_watchdog()
         
         # 确保 OCR 引擎就绪
         try:
@@ -121,16 +142,24 @@ class AdvancedScrollController(AutoScrollController):
                 self.parser = MessageParser()
         except Exception as e:
             self.logger.error(f"OCR引擎初始化失败: {e}", exc_info=True)
+            if self.session:
+                raise
             return results
 
         # 定位初始位置
         self.logger.debug("DEBUG: Calling _locate_initial_position()")
         if not self._locate_initial_position():
             self.logger.error("无法定位初始滚动位置")
+            if self.session:
+                raise RuntimeError("无法定位初始聊天区域")
             return results
         self.logger.debug(f"DEBUG: Initial position located: {self.current_position}")
         
-        scroll_count = 0
+        if self.session:
+            self.session.validate_view(self._current_view())
+            if not self.session.boundary(self._current_view):
+                return results
+        scroll_count = self.session.state['frames'] if self.session else 0
         consecutive_no_change = 0
         
         while scroll_count < max_scrolls:
@@ -147,6 +176,9 @@ class AdvancedScrollController(AutoScrollController):
             # 记录当前状态
             current_state = self._capture_scroll_state(scroll_count)
             
+            if self.session and not self.session.boundary(self._current_view):
+                break
+
             # 检查终止条件（依据方向进行边缘判断）
             # 函数级注释：
             # - 当 direction="up" 时，边缘检测使用 is_at_top；
@@ -263,6 +295,7 @@ class AdvancedScrollController(AutoScrollController):
         except Exception:
             base_out_dir = "./output"
 
+        base_out_dir = getattr(self, "_images_output_dir", None) or base_out_dir
         images_dir = os.path.join(os.path.abspath(base_out_dir), "images")
         os.makedirs(images_dir, exist_ok=True)
 
@@ -329,7 +362,7 @@ class AdvancedScrollController(AutoScrollController):
                             filepath = os.path.join(images_dir, filename)
                             
                             # 保存图片
-                            cropped.save(filepath)
+                            atomic_image_save(cropped, Path(filepath))
                             
                             # 注册到去重器
                             self.deduplicator.add_image(cropped, filepath)
@@ -346,6 +379,8 @@ class AdvancedScrollController(AutoScrollController):
                             self.logger.info(f"Skipped small image msg {msg.id}: {w}x{h}")
                             
                     except Exception as e:
+                        if self.session:
+                            raise
                         self.logger.error(f"保存图片消息失败: {e}")
 
     def _locate_initial_position(self) -> bool:
@@ -369,20 +404,52 @@ class AdvancedScrollController(AutoScrollController):
             self.logger.error(f"定位初始位置失败: {e}")
             return False
 
+    def _capture_checked_view(self):
+        if self.capture_guard:
+            self.capture_guard()
+        return self.capture_current_view()
+
+    def _prepare_screenshot(self, image):
+        if self.privacy_mode not in {'protect-self', 'full-local'}:
+            raise ValueError('Unknown privacy mode; refusing unprotected capture')
+        if image is None:
+            return None
+        regions = self.pre.privacy_regions(image) if self.privacy_mode == 'protect-self' else []
+        self.counts['privacy_regions'] += len(regions)
+        size = image.size
+        if self.privacy_mode == 'protect-self':
+            image = self.pre.apply_privacy_protection(image)
+        image = self._maybe_downscale_image(image, max_width=1400)
+        sx, sy = image.width / size[0], image.height / size[1]
+        self._protected_regions = [Rectangle(int(r.x * sx), int(r.y * sy),
+                                            int(r.width * sx), int(r.height * sy)) for r in regions]
+        return image
+
+    def _view_for_image(self, image):
+        from dataclasses import asdict
+        bounds = self.get_chat_area_bounds()
+        return {'fingerprint': self.ocr._get_image_hash(image),
+                'bounds': asdict(bounds) if bounds else None,
+                'title': self.current_window.title if self.current_window else None}
+
+    def _current_view(self):
+        # Do not increment privacy counters for validation-only screenshots.
+        count = self.counts['privacy_regions']
+        image = self._prepare_screenshot(self._capture_checked_view())
+        self.counts['privacy_regions'] = count
+        if image is None:
+            raise RuntimeError('Cannot validate the chat viewport')
+        return self._view_for_image(image)
+
     def _capture_scroll_state(self, scroll_count: int) -> Dict[str, Any]:
         """捕获当前滚动状态"""
         # 捕获截图
-        raw_screenshot = self.capture_current_view()
+        raw_screenshot = self._capture_checked_view()
         
-        # 应用隐私保护（绿色气泡模糊）
-        # 函数级注释：
-        # - 在原始分辨率下进行颜色检测与模糊，确保识别准确性；
-        # - 保护后的图片将用于后续的 OCR（确保OCR无法识别敏感内容）和图片消息保存。
-        if raw_screenshot:
-            try:
-                raw_screenshot = self.pre.apply_privacy_protection(raw_screenshot)
-            except Exception as e:
-                self.logger.warning(f"应用隐私保护失败: {e}")
+        if self.session and raw_screenshot is None:
+            raise RuntimeError('Screenshot failed; checkpoint not advanced')
+        captured_at = datetime.now().astimezone()
+        raw_screenshot = self._prepare_screenshot(raw_screenshot)
 
         state = {
             "scroll_count": scroll_count,
@@ -393,7 +460,7 @@ class AdvancedScrollController(AutoScrollController):
             # - 原始截图可能为高分辨率，长时间运行会导致内存压力；
             # - 通过 _maybe_downscale_image 限制最大宽度来降低内存；
             # - 若 capture 失败则保持 None，后续流程具备容错。
-            "screenshot": self._maybe_downscale_image(raw_screenshot, max_width=1400),
+            "screenshot": raw_screenshot,
             "window_info": self.current_window,
             "scroll_speed": self.scroll_speed,
             "scroll_delay": self.scroll_delay
@@ -432,30 +499,61 @@ class AdvancedScrollController(AutoScrollController):
                     self.logger.debug("区域检测未发现文本，尝试整图 OCR")
                     text_regions = self.ocr.extract_text_regions(preprocessed)
 
-                messages = self.parser.parse(text_regions)
+                ocr_region_count = len(text_regions)
+                if self._protected_regions:
+                    def overlaps(region):
+                        r = region.bounding_box
+                        return any(r.x < b.x + b.width and r.x + r.width > b.x
+                                   and r.y < b.y + b.height and r.y + r.height > b.y
+                                   for b in self._protected_regions)
+                    text_regions = [r for r in text_regions if not overlaps(r)]
+                messages = self.parser.parse(text_regions, captured_at=captured_at)
+                from services.frame_motion import verified_vertical_shift
+                fingerprint = self.ocr._get_image_hash(state['screenshot'])
+                pixel_shift = None
+                if fingerprint != self.message_tracker.fingerprint:
+                    pixel_shift = verified_vertical_shift(
+                        self._motion_image, state['screenshot'], self.message_tracker.direction)
+                fresh = self.message_tracker.assign(
+                    messages, fingerprint, frame_size=state['screenshot'].size, pixel_shift=pixel_shift,
+                )
+                self._motion_image = state['screenshot']
+                self.counts['verified_motion_frames'] += int(pixel_shift is not None)
+                self.counts['detected_messages'] += len(messages)
+                self.counts['dedup_removed'] += len(messages) - len(fresh)
+                self.counts['empty_ocr_frames'] += int(ocr_region_count == 0)
+                self.counts['privacy_filtered_regions'] += ocr_region_count - len(text_regions)
                 
                 # 保存图片消息
                 # 函数级注释：
                 # - 解析完成后立即调用 _save_image_messages；
                 # - 确保消息对象中的图片路径被更新为本地文件路径；
                 # - 同时利用当前内存中的 screenshot 进行裁剪，避免后续需要重新加载。
-                self._save_image_messages(messages, state["screenshot"])
+                if self.save_media:
+                    self._save_image_messages(fresh, state["screenshot"])
                 
                 state["messages"] = messages
                 state["message_count"] = len(messages)
                 state["content_summary"] = self._summarize_content(messages)
                 
             except Exception as e:
+                if self.session:
+                    raise
                 self.logger.warning(f"内容提取失败: {e}")
                 state["messages"] = []
                 state["message_count"] = 0
                 state["content_summary"] = ""
         
+        state['view'] = self._view_for_image(state['screenshot']) if state['screenshot'] else None
+        state['tracker'] = self.message_tracker.snapshot()
+        state['counts'] = dict(self.counts)
         # 触发回调（如果存在）
         if self.on_state_captured:
             try:
                 self.on_state_captured(state)
             except Exception as e:
+                if self.session:
+                    raise
                 self.logger.warning(f"状态捕获回调执行失败: {e}")
 
         self.scroll_history.append(state)
@@ -463,6 +561,8 @@ class AdvancedScrollController(AutoScrollController):
 
     def _execute_progressive_scroll(self, direction: str, scroll_count: int) -> bool:
         """执行渐进式滚动"""
+        if self.capture_guard:
+            self.capture_guard()
         try:
             # 计算滚动距离（渐进式调整）
             base_distance = random.randint(*self.scroll_distance_range)
@@ -479,18 +579,20 @@ class AdvancedScrollController(AutoScrollController):
                 scroll_distance = self._apply_inertial_effect(scroll_distance, direction)
             
             # 执行滚动
-            scroll_amount = int(scroll_distance * self.scroll_speed / 2)
+            bounds = self.get_chat_area_bounds()
+            limit = max(1, int(bounds.height * .25)) if bounds else 200
+            scroll_amount = max(1, min(limit, int(scroll_distance * self.scroll_speed / 2)))
             # 执行前进行节流
             self.throttle_if_needed()
             # 若窗口失效则进行快速重试
             if not self._override_chat_area and (not self.current_window or not self.is_window_valid()):
                 self.ensure_window_ready(retries=1, delay=0.2)
             
-            if direction.lower() == "up":
-                pyautogui.scroll(scroll_amount, x=self.current_position[0], y=self.current_position[1])
-            else:
-                pyautogui.scroll(-scroll_amount, x=self.current_position[0], y=self.current_position[1])
-            
+            if self.capture_guard:
+                self.capture_guard()
+            signed_amount = scroll_amount if direction.lower() == 'up' else -scroll_amount
+            scroll_pixels(signed_amount, self.current_position[0], self.current_position[1], pyautogui)
+
             self.logger.debug(f"第{scroll_count}次滚动: {direction} {scroll_amount}像素")
             
             # 更新位置估计（模拟真实滑动效果）

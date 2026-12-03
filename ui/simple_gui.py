@@ -25,6 +25,8 @@ import signal
 import json
 import shlex
 import time
+from pathlib import Path
+from uuid import uuid4
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from typing import List, Optional, Tuple
@@ -57,9 +59,11 @@ class SimpleWechatGUI:
         """初始化 GUI 组件与默认值"""
         self.root = root
         self.preprocessor = ImagePreprocessor()
-        self.root.title("WeChat OCR 简易前端 (v3.0)")
+        self.root.title("WeChat OCR 简易前端 (v3.1.0-beta.1)")
         self.preview_image = None
         self.paused = False
+        self.pending_action = None
+        self.closing = False
         self.log_file = None
         self.current_log_path = ""
         self.pause_timer_id = None
@@ -79,6 +83,7 @@ class SimpleWechatGUI:
         self.var_no_dedup = tk.BooleanVar(value=False)
         self.var_clear_dedup = tk.BooleanVar(value=False)
         self.var_ocr_lang = tk.StringVar(value="ch")
+        self.var_protect_self = tk.BooleanVar(value=True)
         
         # 语言映射：显示名称 -> PaddleOCR代码
         self.lang_code_map = {
@@ -224,6 +229,10 @@ class SimpleWechatGUI:
         ttk.Button(area_row, text="预览", command=self.on_preview_chat_area, width=6).pack(side="left", padx=(8, 4))
         ttk.Button(area_row, text="框选", command=self.on_select_chat_area, width=6).pack(side="left")
 
+        ttk.Checkbutton(group_target, text="保护绿色气泡（该部分不做完整提取）",
+                        variable=self.var_protect_self, command=self._update_preview_from_chat_area).pack(anchor='w')
+        ttk.Label(group_target, text="恢复任务数据仅保存在本地输出目录", wraplength=320).pack(anchor='w')
+
         # === 3. 滚动控制 ===
         group_scroll = ttk.LabelFrame(scrollable_frame, text="3. 滚动控制", padding=PAD_X)
         group_scroll.pack(fill="x", padx=PAD_X, pady=PAD_Y)
@@ -296,6 +305,7 @@ class SimpleWechatGUI:
         self.btn_stop.pack(side="left", fill="x", expand=True, padx=(0, 6))
         self.btn_pause = ttk.Button(act_row2, text="暂停", command=self.on_pause_resume, state="disabled")
         self.btn_pause.pack(side="left", fill="x", expand=True, padx=(6, 0))
+        ttk.Button(scrollable_frame, text="恢复已有任务", command=self.on_resume_task).pack(fill='x', padx=PAD_X)
         
         # 辅助按钮
         act_row3 = ttk.Frame(group_act)
@@ -370,6 +380,7 @@ class SimpleWechatGUI:
             cmd += ["--scroll-delay", self.var_scroll_delay.get().strip()]
         if self.var_spm_range.get().strip():
             cmd += ["--spm-range", self.var_spm_range.get().strip()]
+        cmd += ['--privacy-mode', 'protect-self' if self.var_protect_self.get() else 'full-local']
         return cmd
 
     def _append_log(self, text: str):
@@ -477,6 +488,8 @@ class SimpleWechatGUI:
             if w <= 0 or h <= 0:
                 return
             img = self._capture_region_for_preview(x, y, w, h)
+            if self.var_protect_self.get():
+                img = self.preprocessor.apply_privacy_protection(img)
             # 限制最大宽度为 350，高度自适应，防止撑破窄窗口布局
             img.thumbnail((350, 350))
             self.preview_image = ImageTk.PhotoImage(img)
@@ -756,88 +769,102 @@ class SimpleWechatGUI:
         except Exception:
             return roi
 
+    def _scan_active(self):
+        proc = getattr(self, 'scan_proc', None)
+        thread = getattr(self, 'scan_thread', None)
+        return proc is not None and (proc.poll() is None or thread is not None and thread.is_alive())
+
     def on_start_scan(self):
-        """启动扫描：在后台线程中执行命令并实时输出日志；每次开始创建新的扫描日志文件"""
-        # 1) 预检查 Python 路径与输出目录
+        if self._scan_active():
+            self._append_log('任务仍在运行，请先停止或继续当前任务。')
+            return
         if not self._validate_python_bin():
             return
-        try:
-            outdir = self._ensure_output_dir()
-            self._append_log(f"输出目录: {outdir}")
-        except Exception:
+        outdir = self._ensure_output_dir()
+        self._create_new_log_file()
+        task_id = uuid4().hex
+        self.task_path = Path(outdir) / '.sessions' / task_id / 'checkpoint.json'
+        cmd = self._build_scan_command() + ['--task-id', task_id]
+        self._update_preview_from_chat_area()
+        self._launch_scan(cmd)
+
+    def on_resume_task(self):
+        if self._scan_active():
+            self._append_log('已有任务正在运行，不能重复启动。')
             return
-        # 创建新的扫描日志文件
-        try:
-            path = self._create_new_log_file()
-            if path:
-                self._append_log(f"当前扫描日志: {path}")
-        except Exception:
-            pass
-        # 2) 构建命令
-        cmd = self._build_scan_command()
-        self._append_log("运行命令: " + " ".join(cmd))
+        chosen = filedialog.askopenfilename(title='选择要恢复的 checkpoint.json', filetypes=[('任务检查点', '*.json')])
+        if not chosen or not self._validate_python_bin():
+            return
+        self.task_path = Path(chosen)
+        self._create_new_log_file()
+        self._launch_scan([self.var_python_bin.get().strip() or PYTHON_BIN,
+                           os.path.join(PROJECT_ROOT, 'cli', 'auto_wechat_scan.py'), '--resume', chosen])
+
+    def _launch_scan(self, cmd):
         self.last_cmd = cmd
-        # 在开始扫描前，若设置了聊天区域坐标，则抓取一次预览图显示
+        self.paused, self.pending_action = False, None
+        self.btn_start.configure(state='disabled')
+        self.btn_stop.configure(state='normal')
+        self.btn_pause.configure(state='disabled', text='暂停扫描')
+        self.var_status.set('启动中')
+        self._append_log('运行命令: ' + self._quote_cmd(cmd))
         try:
-            self._update_preview_from_chat_area()
-        except Exception:
-            pass
-        # 切换按钮状态：开始 -> 禁用，停止 -> 启用
-        self.btn_start.configure(state="disabled", text="扫描中...")
-        self.btn_stop.configure(state="normal")
-        self.btn_pause.configure(state="normal")
-        self.var_status.set("扫描中")
-
+            self.scan_proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+        except Exception as exc:
+            self.btn_start.configure(state='normal')
+            self.btn_stop.configure(state='disabled')
+            self.btn_pause.configure(state='disabled')
+            self.var_status.set('启动失败')
+            if self.log_file:
+                self.log_file.close()
+                self.log_file = None
+            self._append_log(str(exc))
+            return
+        proc = self.scan_proc
         def worker():
-            try:
-                self.scan_proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-                for line in self.scan_proc.stdout:
-                    line = line.rstrip()
-                    self._append_log(line)
-                    self._write_log_line_to_file(line)
-                code = self.scan_proc.wait()
-                self._append_log(f"进程退出码: {code}")
-                if code == 0:
-                    try:
-                        messagebox.showinfo("完成", "扫描完成")
-                    except Exception:
-                        pass
-                else:
-                    try:
-                        messagebox.showwarning("警告", f"扫描退出码: {code}")
-                    except Exception:
-                        pass
-            except Exception as e:
-                self._append_log(f"执行失败: {e}")
-                try:
-                    messagebox.showerror("错误", str(e))
-                except Exception:
-                    pass
-            finally:
-                # 回到可点击状态
-                def restore_buttons():
-                    if not getattr(self, "paused", False):
-                        self.var_status.set("空闲")
-                        self.btn_start.configure(state="normal", text="开始扫描")
-                        self.btn_stop.configure(state="disabled")
-                        self.btn_pause.configure(state="disabled", text="暂停扫描")
-                        try:
-                            if self.log_file:
-                                self.log_file.close()
-                                self.log_file = None
-                                self.var_current_log.set("")
-                        except Exception:
-                            pass
-                    else:
-                        self.btn_stop.configure(state="normal")
-                        self.btn_pause.configure(state="normal", text="继续扫描")
-                try:
-                    self.root.after(0, restore_buttons)
-                except Exception:
-                    pass
-
+            for line in proc.stdout:
+                self._append_log(line.rstrip())
+                self._write_log_line_to_file(line.rstrip())
+            code = proc.wait()
+            self.root.after(0, lambda: self._scan_finished(proc, code))
         self.scan_thread = threading.Thread(target=worker, daemon=True)
         self.scan_thread.start()
+        self._poll_task_status()
+
+    def _poll_task_status(self):
+        if not self._scan_active():
+            return
+        try:
+            state = json.loads(self.task_path.read_text())
+            status = state['status']
+            acknowledged = {'pause': 'paused', 'resume': 'running'}
+            if self.pending_action and acknowledged.get(self.pending_action) == status:
+                self.pending_action = None
+            self.paused = status == 'paused'
+            labels = {'starting': '启动中', 'running': '扫描中', 'paused': '已暂停（批次已写盘）',
+                      'needs_position': '请恢复最后聊天视口', 'failed': '任务失败，可从检查点恢复'}
+            if not self.pending_action:
+                self.var_status.set(labels.get(status, status))
+                self.btn_pause.configure(state='normal' if status in {'running', 'paused'} else 'disabled',
+                                         text='继续扫描' if self.paused else '暂停扫描')
+        except (OSError, ValueError, KeyError):
+            pass
+        self.root.after(250, self._poll_task_status)
+
+    def _scan_finished(self, proc, code):
+        if proc is not self.scan_proc:
+            return
+        self._append_log(f'进程退出码: {code}；任务数据: {self.task_path}')
+        self.btn_start.configure(state='normal', text='开始扫描')
+        self.btn_stop.configure(state='disabled')
+        self.btn_pause.configure(state='disabled', text='暂停扫描')
+        self.var_status.set('已结束' if code == 0 else '任务异常，请查看日志或恢复检查点')
+        self.paused, self.pending_action = False, None
+        if self.log_file:
+            self.log_file.close()
+            self.log_file = None
+        if self.closing:
+            self.root.destroy()
 
     def on_preview_chat_area(self):
         """生成聊天区域预览图：内置截图逻辑直接截取屏幕区域并显示（不依赖外部脚本）
@@ -864,6 +891,8 @@ class SimpleWechatGUI:
                 return
             img = self._capture_region_for_preview(x, y, w, h)
             os.makedirs(os.path.dirname(out_png), exist_ok=True)
+            if self.var_protect_self.get():
+                img = self.preprocessor.apply_privacy_protection(img)
             img.save(out_png)
             # 限制最大宽度为 350，防止撑破窄窗口布局
             img.thumbnail((350, 350))
@@ -1191,93 +1220,17 @@ class SimpleWechatGUI:
             pass
 
     def on_pause_resume(self):
-        """暂停或继续扫描：终止子进程但保持日志文件；继续时复用日志文件"""
-        # 扫描中 -> 暂停
-        if hasattr(self, "scan_proc") and self.scan_proc and self.scan_proc.poll() is None:
-            try:
-                self.scan_proc.terminate()
-            except Exception:
-                pass
-            self.paused = True
-            self.var_status.set("已暂停")
-            self.btn_pause.configure(text="继续扫描")
-            self.btn_start.configure(state="disabled")
-            self.btn_stop.configure(state="normal")
-            try:
-                if self.pause_timer_id:
-                    self.root.after_cancel(self.pause_timer_id)
-                self.pause_timer_id = self.root.after(30*60*1000, self._auto_stop_from_pause)
-            except Exception:
-                pass
+        if not self._scan_active() or self.pending_action:
             return
-        # 已暂停 -> 继续
-        if self.paused:
-            cmd = getattr(self, "last_cmd", None) or self._build_scan_command()
-            self.var_status.set("扫描中")
-            self.btn_pause.configure(text="暂停扫描")
-            self.btn_start.configure(state="disabled")
-            self.btn_stop.configure(state="normal")
-            def worker():
-                try:
-                    self.scan_proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-                    for line in self.scan_proc.stdout:
-                        line = line.rstrip()
-                        self._append_log(line)
-                        self._write_log_line_to_file(line)
-                    code = self.scan_proc.wait()
-                    self._append_log(f"进程退出码: {code}")
-                except Exception as e:
-                    self._append_log(f"执行失败: {e}")
-                finally:
-                    def restore():
-                        if not self.paused:
-                            self.btn_start.configure(state="normal")
-                            self.btn_stop.configure(state="disabled")
-                            self.btn_pause.configure(state="disabled", text="暂停扫描")
-                            self.var_status.set("空闲")
-                            try:
-                                if self.log_file:
-                                    self.log_file.close()
-                                    self.log_file = None
-                                    self.var_current_log.set("")
-                            except Exception:
-                                pass
-                        else:
-                            self.btn_stop.configure(state="normal")
-                            self.btn_pause.configure(state="normal")
-                    try:
-                        self.root.after(0, restore)
-                    except Exception:
-                        pass
-            t = threading.Thread(target=worker, daemon=True)
-            t.start()
-            self.paused = False
-            try:
-                if self.pause_timer_id:
-                    self.root.after_cancel(self.pause_timer_id)
-                    self.pause_timer_id = None
-            except Exception:
-                pass
+        from services.scan_session import request_control
+        action = 'resume' if self.paused else 'pause'
+        request_control(self.task_path, action)
+        self.pending_action = action
+        self.var_status.set('继续校验中' if self.paused else '等待当前批次写盘后暂停')
+        self.btn_pause.configure(state='disabled')
 
     def _auto_stop_from_pause(self):
-        """暂停超过30分钟后自动停止并重置界面"""
-        self.paused = False
-        self.var_status.set("空闲")
-        try:
-            if hasattr(self, "scan_proc") and self.scan_proc and self.scan_proc.poll() is None:
-                self.scan_proc.terminate()
-        except Exception:
-            pass
-        try:
-            if self.log_file:
-                self.log_file.close()
-                self.log_file = None
-                self.var_current_log.set("")
-        except Exception:
-            pass
-        self.btn_start.configure(state="normal")
-        self.btn_stop.configure(state="disabled")
-        self.btn_pause.configure(state="disabled", text="暂停扫描")
+        self.on_stop_scan()
 
     def on_choose_output(self):
         """选择输出目录（使用原生文件夹选择对话框）"""
@@ -1297,46 +1250,18 @@ class SimpleWechatGUI:
             messagebox.showerror("错误", f"打开目录失败: {e}")
 
     def on_stop_scan(self):
-        """停止扫描子进程并恢复按钮状态；关闭当前扫描日志文件"""
-        if hasattr(self, "scan_proc") and self.scan_proc and self.scan_proc.poll() is None:
-            try:
-                # 使用 SIGINT (Ctrl+C) 而非 terminate (SIGTERM)，以便 Python 脚本能捕获 KeyboardInterrupt 并保存结果
-                self.scan_proc.send_signal(signal.SIGINT)
-                self._append_log("已请求停止扫描（发送 SIGINT）…")
-                try:
-                    code = self.scan_proc.wait(timeout=5)
-                    self._append_log(f"扫描进程已结束，退出码: {code}")
-                except subprocess.TimeoutExpired:
-                    self._append_log("停止超时，将强制结束进程…")
-                    try:
-                        self.scan_proc.kill()
-                        code = self.scan_proc.wait(timeout=3)
-                        self._append_log(f"已强制结束，退出码: {code}")
-                    except Exception as e:
-                        self._append_log(f"强制结束失败: {e}")
-            except Exception as e:
-                self._append_log(f"停止失败: {e}")
+        if not self._scan_active():
+            return
+        from services.scan_session import request_control
+        if self.task_path.exists():
+            request_control(self.task_path, 'stop')
         else:
-            self._append_log("当前无正在运行的扫描进程。")
-        # 恢复按钮状态
-        self.btn_start.configure(state="normal")
-        self.btn_stop.configure(state="disabled")
-        self.btn_pause.configure(state="disabled", text="暂停扫描")
-        self.var_status.set("空闲")
-        self.paused = False
-        try:
-            if self.log_file:
-                self.log_file.close()
-                self.log_file = None
-                self.var_current_log.set("")
-        except Exception:
-            pass
-        try:
-            if self.pause_timer_id:
-                self.root.after_cancel(self.pause_timer_id)
-                self.pause_timer_id = None
-        except Exception:
-            pass
+            self.scan_proc.send_signal(signal.SIGINT)
+        self.pending_action = 'stop'
+        self.var_status.set('停止中，等待当前批次完成保存')
+        self.btn_stop.configure(state='disabled')
+        self.btn_pause.configure(state='disabled')
+        # The worker owns completion and log closure. No timed kill or second process.
 
     def on_copy_command(self):
         """构建命令并复制到剪贴板
@@ -1826,6 +1751,7 @@ class SimpleWechatGUI:
             "skip_empty": self.var_skip_empty.get(),
             "verbose": self.var_verbose.get(),
             "ocr_lang": self.var_ocr_lang.get(),
+            "protect_self": self.var_protect_self.get(),
             "output_dir": self.var_output_dir.get(),
             "filename_prefix": self.var_filename_prefix.get(),
             "scroll_delay": self.var_scroll_delay.get(),
@@ -1909,6 +1835,7 @@ class SimpleWechatGUI:
             self.var_skip_empty.set(bool(data.get("skip_empty", True)))
             self.var_verbose.set(bool(data.get("verbose", True)))
             self.var_ocr_lang.set(data.get("ocr_lang", "ch"))
+            self.var_protect_self.set(bool(data.get("protect_self", True)))
             # 同步显示变量
             code = self.var_ocr_lang.get()
             display = self.lang_display_map.get(code, "中文 (zh-CN)")
@@ -1927,15 +1854,12 @@ class SimpleWechatGUI:
             messagebox.showerror("错误", f"加载失败: {e}")
 
     def _on_close_window(self):
-        """窗口关闭事件：自动保存当前状态并退出"""
-        try:
-            # 自动保存配置（静默）
-            self._save_config_file(silent=True)
-        except Exception:
-            pass
-        finally:
-            # 停止可能正在运行的扫描
+        self._save_config_file(silent=True)
+        if self._scan_active():
+            self.closing = True
             self.on_stop_scan()
+            self.root.withdraw()
+        else:
             self.root.destroy()
 
 def main():

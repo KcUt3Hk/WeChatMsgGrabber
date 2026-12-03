@@ -14,6 +14,12 @@ outputs/
 tmp/
 reports/
 profiles/
+dist/
+build/
+*.egg-info/
+*.backup
+*.backup[0-9]*
+metrics.json
 *.log
 .trae/
 
@@ -25,6 +31,11 @@ test_output/
 # Local configs (use *.example.json in repo)
 config.json
 ui_config.json
+private_denylist.txt
+.env
+.env.*
+*.pem
+*.key
 
 # Playwright/Browser caches
 playwright-report/

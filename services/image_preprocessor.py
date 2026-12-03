@@ -1330,110 +1330,44 @@ class ImagePreprocessor:
             self.logger.error(f"Quality score calculation failed: {e}")
             return 0.5  # Return neutral score on error
 
+    def privacy_regions(self, image):
+        """Locate green bubble backgrounds across light/dark WeChat palettes.
+
+        HSV plus green-channel dominance tolerates display/color-profile changes.
+        Whole bounding boxes include black glyph holes, not just green pixels.
+        """
+        rgb = np.asarray(image.convert('RGB'))
+        hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+        mask = cv2.inRange(hsv, np.array([30, 30, 55]), np.array([100, 255, 255]))
+        channels = rgb.astype(np.int16)
+        dominant = (channels[:, :, 1] >= channels[:, :, 0] + 10) & (channels[:, :, 1] >= channels[:, :, 2] + 10)
+        mask[~dominant] = 0
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), dtype=np.uint8))
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        result = []
+        for contour in contours:
+            x, y, w, h = cv2.boundingRect(contour)
+            if w * h < 100:
+                continue
+            x1, y1 = max(0, x - 2), max(0, y - 2)
+            x2, y2 = min(image.width, x + w + 2), min(image.height, y + h + 2)
+            result.append(Rectangle(x1, y1, x2 - x1, y2 - y1))
+        return result
+
     def apply_privacy_protection(self, image: Image.Image) -> Image.Image:
+        """Opaque masking keeps glyphs inside protected bubble boxes unreadable.
+
+        Detection and masking share exactly the same regions. Processing errors
+        propagate so callers cannot silently continue with the raw screenshot.
         """
-        Apply privacy protection to the image, specifically blurring green message bubbles.
-
-        Features:
-        1. Detects green bubble regions (R:180-220, G:230-255, B:180-220).
-        2. Applies pixel-level Gaussian blur (radius >= 8px).
-        3. Adds a semi-transparent overlay (30% opacity).
-
-        Args:
-            image: Input PIL Image
-
-        Returns:
-            PIL Image: Processed image with privacy protection
-        """
-        try:
-            # Convert to numpy array (RGB)
-            img_arr = np.array(image)
-            is_rgba = False
-            
-            if img_arr.ndim == 2:
-                # Convert grayscale to RGB
-                img_arr_rgb = cv2.cvtColor(img_arr, cv2.COLOR_GRAY2RGB)
-            elif img_arr.shape[2] == 4:
-                # Convert RGBA to RGB for processing
-                is_rgba = True
-                img_arr_rgb = cv2.cvtColor(img_arr, cv2.COLOR_RGBA2RGB)
-            else:
-                img_arr_rgb = img_arr
-
-            # 1. Detect Green Bubbles
-            # RGB Range: R:180-220, G:230-255, B:180-220
-            lower_green = np.array([180, 230, 180])
-            upper_green = np.array([220, 255, 220])
-            
-            # Create mask
-            mask = cv2.inRange(img_arr_rgb, lower_green, upper_green)
-            
-            # Find contours to identify bubble regions
-            contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            
-            if not contours:
-                self.logger.debug("No green bubbles detected for privacy protection.")
-                return image
-            
-            # Create a processing layer
-            # Optimization: Avoid full image copy to save memory (target < 50MB)
-            # img_arr is already a numpy copy of PIL image, so we can modify it in-place.
-            processed_img = img_arr_rgb
-            
-            # 2. Blur and 3. Overlay
-            for contour in contours:
-                # Get bounding box
-                x, y, w, h = cv2.boundingRect(contour)
-                
-                # Check area size to avoid noise
-                if w * h < 100:
-                    continue
-                
-                # Extract ROI
-                roi = processed_img[y:y+h, x:x+w]
-                
-                # Dynamic Blur based on image resolution
-                # Requirement: radius >= 8px
-                # We scale radius based on image size to be effective on high-res screens
-                img_h, img_w = img_arr_rgb.shape[:2]
-                min_dim = min(img_h, img_w)
-                blur_radius = max(8, int(min_dim * 0.02))
-                
-                # Sigma for Gaussian Blur. Kernel size will be automatically calculated.
-                # To get a visual "radius" of X, sigma is usually X/2 or similar.
-                # Let's use sigma = blur_radius.
-                blurred_roi = cv2.GaussianBlur(roi, (0, 0), blur_radius)
-                
-                # Apply Overlay (Semi-transparent white)
-                # 70% opacity (0.7) for enhanced protection (User requested 60-80%)
-                white_overlay = np.ones_like(roi) * 255
-                alpha = 0.7
-                
-                # Blend
-                blended_roi = cv2.addWeighted(blurred_roi, 1 - alpha, white_overlay, alpha, 0)
-                
-                # Apply back strictly within the contour mask
-                contour_mask = np.zeros_like(mask)
-                cv2.drawContours(contour_mask, [contour], -1, 255, -1)
-                roi_contour_mask = contour_mask[y:y+h, x:x+w]
-                
-                # Broadcast mask to 3 channels
-                roi_contour_mask_3c = cv2.merge([roi_contour_mask, roi_contour_mask, roi_contour_mask])
-                
-                # Update pixels
-                final_roi = np.where(roi_contour_mask_3c == 255, blended_roi, roi)
-                processed_img[y:y+h, x:x+w] = final_roi
-
-            # Convert back to PIL
-            if is_rgba:
-                # Restore alpha channel from original
-                r, g, b = cv2.split(processed_img)
-                _, _, _, a = cv2.split(img_arr)
-                merged = cv2.merge([r, g, b, a])
-                return Image.fromarray(merged)
-            else:
-                return Image.fromarray(processed_img)
-
-        except Exception as e:
-            self.logger.error(f"Privacy protection failed: {e}")
-            return image
+        from PIL import ImageDraw
+        result = image.copy()
+        draw = ImageDraw.Draw(result)
+        for box in self.privacy_regions(image):
+            color = (224, 224, 224, 255) if result.mode == 'RGBA' else (224, 224, 224)
+            if result.mode not in {'RGB', 'RGBA'}:
+                result = result.convert('RGB')
+                draw = ImageDraw.Draw(result)
+                color = (224, 224, 224)
+            draw.rectangle((box.x, box.y, box.x + box.width - 1, box.y + box.height - 1), fill=color)
+        return result

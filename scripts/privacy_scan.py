@@ -69,6 +69,8 @@ def should_skip_dir(dir_name: str) -> bool:
         "output",
         "outputs",
         "tmp",
+        "dist",
+        "build",
     }
     return dir_name in skip_dirs
 
@@ -105,7 +107,6 @@ def list_files_to_scan(base_dir: str) -> List[str]:
     """
     files: List[str] = []
     exclude_files = {
-        os.path.normpath(os.path.join(base_dir, "scripts", "privacy_scan.py")),
         os.path.normpath(os.path.join(base_dir, "config.json")),
         os.path.normpath(os.path.join(base_dir, "ui_config.json")),
     }
@@ -120,6 +121,8 @@ def list_files_to_scan(base_dir: str) -> List[str]:
                     # 跳过本工具脚本自身，避免因内置敏感模式字符串而误报
                     continue
                 files.append(fp)
+            elif name in {"VERSION", ".gitignore", "NOTICE"}:
+                files.append(os.path.join(root, name))
     return files
 
 
@@ -133,12 +136,7 @@ def build_sensitive_patterns() -> Tuple[List[str], List[Tuple[str, re.Pattern]],
     """
     # 错误级别：精确字符串
     exact_errors: List[str] = [
-        # 在此处添加特定的高危字符串（如硬编码的 API Key、特定路径等）
-        "".join(["l", "bank"]),
-        "".join(["l", "bk"]),
-        "".join(["陈", "妮"]),
-        "".join(["pa", "nk"]),
-        "".join(["a", "manda"]),
+        # Personal terms belong in a local denylist, never in the published scanner.
     ]
 
     # 错误级别：正则表达式
@@ -147,11 +145,16 @@ def build_sensitive_patterns() -> Tuple[List[str], List[Tuple[str, re.Pattern]],
         ("email", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
         # 证件号：限定包含“号/号码/No/Number”等关键词与 5 位以上数字，避免普通说明文字误报
         ("id_number_like", re.compile(r"(身份证号|身份证号码|银行卡号|护照号|社保号|ID\s*(No|Number)?)\s*[:：]?\s*\d{5,}")),
+        ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b")),
+        ("private_key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
+        ("aws_access_key", re.compile(r"\bAKIA[A-Z0-9]{16}\b")),
+        ("attachment_reference", re.compile(r"github\.com/(?:user-attachments)/")),
     ]
 
     # 警告级别：正则表达式（宽松匹配）
     regex_warnings: List[Tuple[str, re.Pattern]] = [
-        ("mac_users_path", re.compile(r"/Users/[^/]+/")),  # 通用 macOS 用户目录
+        ("home_path", re.compile(r"/(?:Users|home)/[^/\s]+/")),
+        ("windows_home_path", re.compile(r"[A-Za-z]:[\\/]Users[\\/][^\\/\s]+")),
     ]
 
     return exact_errors, regex_errors, regex_warnings
@@ -167,18 +170,18 @@ def scan_file(file_path: str, exact_errors: Iterable[str], regex_errors: Iterabl
     """
     matches: List[MatchItem] = []
     try:
-        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+        with open(file_path, "r", encoding="utf-8") as f:
             for i, line in enumerate(f, start=1):
                 text = line.strip()
                 if not text:
                     continue
 
-                text_lower = text.lower()
+                text_lower = text.casefold()
 
                 # 精确匹配（错误级别）
                 for pat in exact_errors:
                     if pat in text_lower:
-                        matches.append(MatchItem(file_path=file_path, line_no=i, level="error", pattern=pat, line=text))
+                        matches.append(MatchItem(file_path=file_path, line_no=i, level="error", pattern="private_term", line=""))
 
                 # 正则匹配（错误级别）
                 for name, rx in regex_errors:
@@ -190,12 +193,11 @@ def scan_file(file_path: str, exact_errors: Iterable[str], regex_errors: Iterabl
                     if rx.search(text):
                         matches.append(MatchItem(file_path=file_path, line_no=i, level="warning", pattern=name, line=text))
     except Exception as exc:
-        # 读取失败不作为错误，但打印提示以便人工检查。
-        sys.stderr.write(f"[privacy-scan] 跳过无法读取文件：{file_path}（{exc}）\n")
+        matches.append(MatchItem(file_path=file_path, line_no=0, level="error", pattern="unreadable_text", line=""))
     return matches
 
 
-def scan_repository(base_dir: str, fail_on_warning: bool = False) -> Tuple[List[MatchItem], List[MatchItem]]:
+def scan_repository(base_dir: str, fail_on_warning: bool = False, private_terms=()) -> Tuple[List[MatchItem], List[MatchItem]]:
     """扫描仓库并返回 (errors, warnings)。
 
     参数：
@@ -207,6 +209,7 @@ def scan_repository(base_dir: str, fail_on_warning: bool = False) -> Tuple[List[
     - warnings：警告级别命中项列表。
     """
     exact_errors, regex_errors, regex_warnings = build_sensitive_patterns()
+    exact_errors.extend(term.casefold() for term in private_terms if term.strip())
     files = list_files_to_scan(base_dir)
 
     all_errors: List[MatchItem] = []
@@ -227,11 +230,11 @@ def scan_repository(base_dir: str, fail_on_warning: bool = False) -> Tuple[List[
         if all_errors:
             report_lines.append("\n[ERROR] 发现高危敏感信息：")
             for m in all_errors:
-                report_lines.append(f" - {m.file_path}:{m.line_no} | pattern={m.pattern} | {m.line[:200]}")
+                report_lines.append(f" - {os.path.relpath(m.file_path, base_dir)}:{m.line_no} | rule={m.pattern}")
         if all_warnings:
             report_lines.append("\n[WARNING] 发现可能的敏感信息：")
             for m in all_warnings:
-                report_lines.append(f" - {m.file_path}:{m.line_no} | pattern={m.pattern} | {m.line[:200]}")
+                report_lines.append(f" - {os.path.relpath(m.file_path, base_dir)}:{m.line_no} | rule={m.pattern}")
         report_lines.append("====================")
 
         # 控制台输出
@@ -239,10 +242,11 @@ def scan_repository(base_dir: str, fail_on_warning: bool = False) -> Tuple[List[
 
         # 写入到 reports/privacy-scan.txt
         try:
-            os.makedirs(os.path.join(base_dir, "reports"), exist_ok=True)
+            os.makedirs(os.path.join(base_dir, "reports"), mode=0o700, exist_ok=True)
             out_path = os.path.join(base_dir, "reports", "privacy-scan.txt")
             with open(out_path, "w", encoding="utf-8") as wf:
                 wf.write("\n".join(report_lines))
+            os.chmod(out_path, 0o600)
         except Exception as exc:
             sys.stderr.write(f"[privacy-scan] 写入报告文件失败：{exc}\n")
 
@@ -262,6 +266,7 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="仓库隐私扫描工具")
     parser.add_argument("--base-dir", default=".", help="扫描起始目录，默认当前目录")
     parser.add_argument("--fail-on-warning", action="store_true", help="将警告也视作错误")
+    parser.add_argument("--denylist-file", help="本地私有词条文件，每行一项；不要提交此文件")
     return parser.parse_args(argv)
 
 
@@ -274,7 +279,15 @@ def main(argv: List[str]) -> int:
     3. 打印报告并设置退出码（0=通过，1=含错误）。
     """
     args = parse_args(argv)
-    errors, warnings = scan_repository(args.base_dir, fail_on_warning=args.fail_on_warning)
+    terms = []
+    if args.denylist_file:
+        try:
+            with open(args.denylist_file, encoding='utf-8') as f:
+                terms = [line.strip() for line in f if line.strip()]
+        except (OSError, UnicodeError):
+            print('无法读取本地私有词条文件。')
+            return 1
+    errors, warnings = scan_repository(args.base_dir, fail_on_warning=args.fail_on_warning, private_terms=terms)
     if errors:
         print("隐私扫描失败：存在高危敏感信息。")
         return 1
