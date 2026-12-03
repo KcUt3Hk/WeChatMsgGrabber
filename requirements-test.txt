@@ -1,0 +1,4 @@
+# Offline regressions: no Paddle model, desktop automation, or browser required.
+-r requirements-common.txt
+pytest==7.4.3
+pytest-cov==7.0.0

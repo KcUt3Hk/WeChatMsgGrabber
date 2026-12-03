@@ -1,0 +1,53 @@
+name: Python Tests
+
+on:
+  push:
+    branches: [ main, 'codex/**' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: |
+            constraints-py312.txt
+            requirements-common.txt
+            requirements-test.txt
+      - name: Install offline test dependencies
+        run: python -m pip install -r requirements-test.txt
+      - name: Privacy scan
+        run: python scripts/privacy_scan.py --fail-on-warning
+      - name: Run restored regressions
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p reports
+          python -m pytest tests -m unit --junitxml=reports/pytest.xml | tee reports/pytest.log
+      - name: Build and audit release snapshot
+        run: python scripts/prepare_release.py
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-tests-${{ matrix.os }}
+          path: reports
+          retention-days: 7

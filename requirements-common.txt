@@ -1,0 +1,6 @@
+# One OpenCV distribution, matching PaddleX's OCR dependency.
+-c constraints-py312.txt
+numpy==1.26.4
+opencv-contrib-python==4.10.0.84
+Pillow==12.1.1
+PyYAML==6.0.2

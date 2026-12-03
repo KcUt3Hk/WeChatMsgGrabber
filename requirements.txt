@@ -1,0 +1,11 @@
+# Desktop runtime: Python 3.12, macOS arm64. Install in a fresh virtual environment.
+-r requirements-common.txt
+paddlepaddle==3.0.0
+paddleocr==3.3.1
+paddlex[ocr-core]==3.3.6
+PyAutoGUI==0.9.54
+PyGetWindow==0.0.9
+pandas==2.2.2
+pyobjc-core==12.0; sys_platform == "darwin"
+pyobjc-framework-Cocoa==12.0; sys_platform == "darwin"
+pyobjc-framework-Quartz==12.0; sys_platform == "darwin"
