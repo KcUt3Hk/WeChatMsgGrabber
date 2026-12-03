@@ -2,6 +2,10 @@
 
 当前版本：**3.1.0-beta.1，预发布测试版**。
 
+[![Python Tests](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml)
+
+[下载测试版及校验文件](https://github.com/KcUt3Hk/WeChatMsgGrabber/releases/tag/v3.1.0-beta.1)。GitHub Actions 已开启；已发布的原始提交已在 macOS 和 Linux 上分别通过 **185 项离线回归**、隐私扫描及发布快照构建，详见 [该提交的 CI 记录](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/runs/47100184435)。CI 不操作真实微信，也不替代完整识别质量或长跑验收。
+
 通过已登录的微信桌面窗口截图、滚动和本地 OCR，将可见聊天内容导出为结构化文件。支持 Tkinter 桌面界面及 CLI、跨帧消息跟踪、协作暂停和检查点恢复。
 
 本版本已完成离线回归和有限帧数的实际微信测试。完整识别准确率、媒体分类和长时间稳定性仍待验收；历史版本的长跑描述不作为当前版本保证。变更和验证范围见 [发布说明](RELEASE_NOTES.md) 与 [开发记录](docs/development_log.md)。

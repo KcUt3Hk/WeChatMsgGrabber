@@ -237,3 +237,23 @@ python3 cli/auto_wechat_scan.py --resume output/.sessions/任务ID/checkpoint.js
 - 个人词条与通用隐私扫描通过，发布工具成功构建源码快照及 ZIP；原始实测材料留在私有目录。
 
 GitHub 发布提交、远端版本和 CI 需要分别核对，不能用本地结果替代远端成功。发布过程的私有证据保存在 `reports/release_preparation_20261203/`；公开发布内容与验证边界见 `RELEASE_NOTES.md`。
+
+### 预发布完成与远端核验
+
+已发布 [3.1.0-beta.1 测试版](https://github.com/KcUt3Hk/WeChatMsgGrabber/releases/tag/v3.1.0-beta.1)。发布采用独立的 `codex/release-3.1.0-beta.1` 脱敏源码分支，未覆盖原 main；该分支为仅含审查后文件的单一根提交，不携带原始 Git 历史。原仓库其他分支的历史不属于本次清理范围。
+
+本地发布提交、远端分支及版本标签均为 `4bc1c99da3984b2e8bc9b78b609f1fe91432eab8`。源码 ZIP 和 `SHA256SUMS.txt` 均上传成功，并已重新下载，逐文件核对发布清单中的 146 个文件及附件摘要；ZIP 总计 147 个条目（含发布清单），校验与本地审查版本一致。
+
+源码 ZIP SHA256：`23268ca54f43bf03d4b5374b423f715d3da20e531ecf563bce81fb9399bd227f`。提交采用项目维护者身份，不包含个人实际邮箱；真实聊天、截图、私有词条、配置、日志、缓存及原始历史均未进入本次上传内容。
+
+远端检查发现仓库禁用了 GitHub Actions，因此 CI 未运行，发布说明已明确注明，未将本地 185 项通过表述为远端 CI 通过。版本标记为预发布，完整识别质量和长跑仍待后续验收。实际远端核验及回退证据记录在私有 `reports/release_preparation_20261203/release_audit.json`；服务器部署不适用于此次桌面源码发布。
+
+## 2026 年 12 月 3 日开启 Actions 与测试版 CI 复核
+
+按用户授权开启仓库 GitHub Actions，保留原有其他 Actions 策略，并对已发布的原始提交 `4bc1c99da3984b2e8bc9b78b609f1fe91432eab8` 显式触发测试工作流。
+
+[运行 47100184435](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/runs/47100184435) 已通过。下载并读取两个平台的 JUnit 产物，macOS 与 Linux 均实际执行 185 项测试，0 失败、0 错误；依赖安装、隐私扫描、发布快照构建和证据上传步骤均成功。未发现 CI 失败，无需人为添加代码修复。
+
+README 增加当前测试版下载入口、CI 状态徽章和精确提交的验证链接；发布说明更新为已完成远端 CI，保留真实识别质量与长跑边界。后续同步这些文档时重新生成源码清单，并复验新提交，避免沿用旧提交的绿色状态。
+
+原始测试版标签及附件不替换，继续可按已发布 SHA256 核对。默认分支同步已验证的脱敏源码与新版 README，同时通过正常提交保留原有历史和回退位置；脱敏测试版分支仍保持独立历史。CI 证据与同步结果保存在本地私有 `reports/ci_verification_20261203/`。
