@@ -35,6 +35,7 @@ from PIL import Image, ImageTk, ImageGrab
 
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP_VERSION = Path(PROJECT_ROOT, "VERSION").read_text(encoding="utf-8").strip()
 # 添加项目根目录到 sys.path 以便导入模块
 sys.path.append(PROJECT_ROOT)
 
@@ -60,7 +61,7 @@ class SimpleWechatGUI:
         """初始化 GUI 组件与默认值"""
         self.root = root
         self.preprocessor = ImagePreprocessor()
-        self.root.title("WeChat OCR 简易前端 (v3.1.0-beta.1)")
+        self.root.title(f"WeChat OCR 简易前端 (v{APP_VERSION})")
         self.preview_image = None
         self.paused = False
         self.pending_action = None

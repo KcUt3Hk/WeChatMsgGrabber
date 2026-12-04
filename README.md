@@ -1,10 +1,10 @@
 # WeChatMsgGrabber 微信聊天记录获取助手
 
-最近发布版本：**3.1.0-beta.1，预发布测试版**。本分支包含后续开发改进，尚未发布新版本。
+当前版本：**3.1.0-beta.2，预发布测试版**。
 
 [![Python Tests](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml)
 
-[下载测试版及校验文件](https://github.com/KcUt3Hk/WeChatMsgGrabber/releases/tag/v3.1.0-beta.1)。
+[下载测试版及校验文件](https://github.com/KcUt3Hk/WeChatMsgGrabber/releases/tag/v3.1.0-beta.2)。
 
 通过已登录的微信桌面窗口截图、滚动和本地 OCR，将可见聊天内容导出为结构化文件。支持 Tkinter 桌面界面及 CLI、跨帧消息跟踪、协作暂停和检查点恢复。
 
@@ -29,6 +29,8 @@ python -c "import tkinter, cv2; print(cv2.__version__)"
 在 macOS“隐私与安全性”中，为实际运行的终端或 Python 解释器开启屏幕录制和辅助功能权限。
 
 ## 使用
+
+也提供 GUI 配置入口；GUI 原生扫描兼容性仍在验证，初次使用建议先通过下方 CLI 小批试扫。
 
 ```bash
 python ui/simple_gui.py
@@ -63,7 +65,7 @@ python cli/auto_wechat_scan.py --resume output/.sessions/任务ID/checkpoint.jso
 - 最终 JSON 是数组，实时文件为 JSONL；CSV 与 JSON 共用核心字段，另支持 TXT 和 Markdown。
 - `captured_at` 和兼容别名 `timestamp` 表示采集时间；`message_time` 表示可推断的界面消息时间，未知时为 null，同时记录来源和精度。
 - 通过位置、顺序、锚点及独立截图位移关联同一消息。恢复后结合相同位置的源像素保留消息身份，减少动画引起的跨进程重复。缺少证据时保留观测；不同时间或位置的合法同文消息分开保存。
-- 当前开发分支从已提交日志逐条读取历史，用可重建的 SQLite 缓存查询消息身份；恢复与完整导出按流处理，减少消息累积引起的内存增长。SQLite 仅为派生缓存，权威恢复数据仍是日志与检查点。
+- 会话从已提交日志逐条读取历史，用可重建的 SQLite 缓存查询消息身份；恢复与完整导出按流处理，减少消息累积引起的内存增长。SQLite 仅为派生缓存，权威恢复数据仍是日志与检查点。
 - `.sessions/` 包含本地恢复数据。导出文件、媒体和日志可能包含聊天内容，应自行保管。
 
 合并既有导出：
@@ -85,13 +87,15 @@ python scripts/privacy_scan.py --fail-on-warning
 
 离线测试不操作真实桌面，也不下载 OCR 模型。合成数据见 [P1 基准](benchmarks/p1_synthetic_v1/README.md)，完整生产识别路径的最新指标见 [独立合成基准 v2](benchmarks/quality_v2/README.md)，历史结果见 [P2 基准](benchmarks/p2_capture_v1/README.md)，两小时回放方法见 [验证协议](docs/p2_recognition_protocol.md)；使用标注文字的解析测试不等同于 OCR 准确率。完整开发依赖使用 `requirements-dev.txt`。
 
-当前开发分支在 macOS arm64 上完成 [十小时真实 OCR 合成回放](benchmarks/quality_v2/memory_10h_20261204.json)：实际 36014.935 秒、22366 帧、46592 条持久化记录，暂停/继续、同进程检查点重读及多格式核对各 519 次通过。末小时 RSS 中位数 663.66 MiB，预热后首小时为 889.16 MiB；全程采样峰值 1229.38 MiB，未超过预热峰值。数据、源码及预先固定的内存条件全部通过，方法见 [长期内存协议](docs/long_run_memory_protocol.md)。该结果只适用于本机负载，不代表所有场景都有固定内存上界。
+beta.2 的识别与存储链路在 macOS arm64 上完成 [十小时真实 OCR 合成回放](benchmarks/quality_v2/memory_10h_20261204.json)：实际 36014.935 秒、22366 帧、46592 条持久化记录，暂停/继续、同进程检查点重读及多格式核对各 519 次通过。末小时 RSS 中位数 663.66 MiB，预热后首小时为 889.16 MiB；全程采样峰值 1229.38 MiB，未超过预热峰值。数据、源码及预先固定的内存条件全部通过，方法见 [长期内存协议](docs/long_run_memory_protocol.md)。该结果只适用于本机负载，不代表所有场景都有固定内存上界。
 
 另以 30000 条合成消息隔离测量恢复及四格式导出，采样峰值 RSS 从 572.73 MiB 降至 34.80 MiB，四份导出逐字节相同；此项不加载 OCR，也不衡量扫描速度。显式转换历史为列表、切片或启用激进/跨文件内容去重仍有额外内存开销。
 
-本地与审查后的源码快照各通过 385 项离线回归；[开发分支 CI](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml?query=branch%3Acodex%2Fp2-native-reliability) 按提交运行。已知 72 帧保护模式回归保持 222 条匹配、媒体 12 / 12、文本误判媒体 0，正文字符错误率 10.44%；它不是新的盲测，也不代表真实聊天准确率。
+本地与审查后的源码快照各通过 385 项离线回归；[macOS/Linux CI](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml?query=branch%3Amain) 按提交运行。已知 72 帧保护模式回归保持 222 条匹配、媒体 12 / 12、文本误判媒体 0，正文字符错误率 10.44%；它不是新的盲测，也不代表真实聊天准确率。
 
-合成回放替代窗口截图与系统滚动，不覆盖原生窗口或 GUI。此前 [3 帧受限原生流程](benchmarks/quality_v2/native_acceptance_20261204.json) 验收对应流式会话/存储改动前的代码；当前改动仍需后续原生复验。GUI 原生截图兼容性、真实聊天整体识别质量与干净安装仍待验证。
+[beta.2 验证](benchmarks/quality_v2/beta2_validation_20261205.json) 在新 Python 3.12 环境完成运行/测试依赖安装、依赖一致性检查、单一 OpenCV 检查、385 项离线回归、隐藏 GUI 启动及合成图片真实 OCR 冒烟。OCR 使用已有本地权重，首次模型下载仍需独立准备。
+
+当前代码另完成四帧生产 CLI 受限原生流程：两次已验证移动、暂停/继续、不同进程恢复和多格式核对通过；22 次观测持久化为 15 条记录，默认过滤 5 条时间项后导出 10 条，关联移除 2 次移动帧重复和 5 次同视口重复，一组同屏合法同文记录分别保留。该有限样本不代表整段聊天准确率；移动后 OCR 文字变化仍可能作为新观测保留。合成十小时回放不覆盖原生窗口或 GUI，GUI 原生截图兼容性、真实标注质量和其他平台仍需独立验证。
 
 开发和打包流程见 [发布流程](docs/release_process.md)。
 

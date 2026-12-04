@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "file_count": 333,
-  "tree_sha256": "a6cc8f35da7c4bd473cadcbcab2b37f3c758afe3c4c528388ad97876a5bb7511",
+  "file_count": 334,
+  "tree_sha256": "ca31b42d2f596338bd54e6274ec88999ac73f7cf98caa594d1418436fb16df03",
   "files": [
     {
       "path": ".github/workflows/privacy-scan.yml",
@@ -20,8 +20,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 2795,
-      "sha256": "32229897af63ec0c0c6f9dea726528acab63f10b62e019ffa1570445c375ac7e"
+      "size": 3043,
+      "sha256": "ae330c259c2b7c63e7a939b0d4cd374504402c0d9a696b7fbcd1b06c545ebf18"
     },
     {
       "path": "NOTICE",
@@ -30,18 +30,18 @@
     },
     {
       "path": "README.md",
-      "size": 7658,
-      "sha256": "144e14f9d682979a59e0d31b5aa0f5d9f727b223d8ce43e988230bad4caa5345"
+      "size": 8243,
+      "sha256": "f6b6356533ba6042f016d4a48f740e08c33b42627e2baad643d0b8cdce108f53"
     },
     {
       "path": "RELEASE_NOTES.md",
-      "size": 3044,
-      "sha256": "3fc7ccd95545b6ab7faf61b9886a7fcfe4abdea55fef300b46de1527fe1b1db6"
+      "size": 3665,
+      "sha256": "79adc8344e69270dc084255c052c6fc258959f958d1f1ce6003da8f21614b9b2"
     },
     {
       "path": "VERSION",
       "size": 13,
-      "sha256": "95a424c126a3e52548f2841dbce88902228319addd31d94a66cb56a2952135cd"
+      "sha256": "cf55229e27cf6be75950b25f3332bc1be64c3afd0b7cc3f3a7d078f8a2c87694"
     },
     {
       "path": "benchmarks/p1_synthetic_v1/README.md",
@@ -390,8 +390,8 @@
     },
     {
       "path": "benchmarks/quality_v2/README.md",
-      "size": 12234,
-      "sha256": "6d44edcf9cba14c1991da1160f48d970af34893ec72f71ebf6f493d6769eca17"
+      "size": 13422,
+      "sha256": "e0efdc632c8dcffe93dcfb3a74a2cdda79e46cc7eaf2915cca9bacb46892a103"
     },
     {
       "path": "benchmarks/quality_v2/after_dev.json",
@@ -402,6 +402,11 @@
       "path": "benchmarks/quality_v2/before_dev.json",
       "size": 37459,
       "sha256": "d7bf47dcf7fd7387063c4fb2df26ec7f70e8ea10162616db29f9877bc6abb5c6"
+    },
+    {
+      "path": "benchmarks/quality_v2/beta2_validation_20261205.json",
+      "size": 10325,
+      "sha256": "1ef1ec852e33565ddf29b0a9596ec9faf00a5f7e7017e9db6ef7d61cd3b1106e"
     },
     {
       "path": "benchmarks/quality_v2/dark-0-0.png",
@@ -1255,13 +1260,13 @@
     },
     {
       "path": "docs/development_log.md",
-      "size": 71449,
-      "sha256": "1c32a542da028571b48a4d7fe9202a864c7cea165f090a2dae8e2f8206157610"
+      "size": 76222,
+      "sha256": "bc4176a6436f4a129768f120925fde5fce12f33a2cda10bcf68ca3e4379d2156"
     },
     {
       "path": "docs/development_review_and_optimization_plan_20261203.md",
-      "size": 19108,
-      "sha256": "b1272362e32e70bd2cafc7425ef7691117ecd80e9b129d52f18da74a30e41acc"
+      "size": 20257,
+      "sha256": "d91a1a91864b225ef0c31a978de7f71eda55fe4f1a22040a229e7ccbca7a2e24"
     },
     {
       "path": "docs/long_run_memory_protocol.md",
@@ -1660,8 +1665,8 @@
     },
     {
       "path": "ui/simple_gui.py",
-      "size": 83886,
-      "sha256": "f5fd78858f0e807408acf9b8ad1eb29399e43145813de10e36452ca668c4662b"
+      "size": 83968,
+      "sha256": "f2c7460d35eea6d6d4d6ed4be790d2f4ca562f3953d6354a406da412c3160bb2"
     },
     {
       "path": "ui_config.example.json",

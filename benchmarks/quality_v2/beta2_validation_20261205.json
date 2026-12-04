@@ -1,0 +1,227 @@
+{
+  "date": "2026-12-05",
+  "version": "3.1.0-beta.2",
+  "merged_pr": 8,
+  "merge_commit": "74e6231fe15764f8ca9e78836d7d769ea808d157",
+  "clean_install": {
+    "python": "3.12.16",
+    "system": "Darwin",
+    "machine": "arm64",
+    "isolated_venv": true,
+    "opencv_distributions": [
+      "opencv-contrib-python"
+    ],
+    "packages": {
+      "paddleocr": "3.3.1",
+      "paddlepaddle": "3.0.0",
+      "paddlex": "3.3.6",
+      "numpy": "1.26.4",
+      "opencv-contrib-python": "4.10.0.84",
+      "Pillow": "12.1.1",
+      "psutil": "7.2.2",
+      "pytest": "7.4.3"
+    }
+  },
+  "pip_check_passed": true,
+  "offline_tests": {
+    "tests": 385,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "synthetic_ocr_smoke": {
+    "passed": true,
+    "input": "generated_english_numeric_image",
+    "synthetic_numeric_text_found": true,
+    "engine_module": "paddleocr._pipelines.ocr",
+    "desktop_capture": false,
+    "model_weights": "existing_local_cache",
+    "first_model_download_tested": false
+  },
+  "gui_startup_smoke": {
+    "passed": true,
+    "gui_constructed": true,
+    "version_in_title": true,
+    "app_version": "3.1.0-beta.2",
+    "protection_default": true,
+    "no_chat_area_selected": true,
+    "desktop_capture_started": false,
+    "tk_version": "9.0.4",
+    "callback_errors": [],
+    "ui_source_sha256": "f2c7460d35eea6d6d4d6ed4be790d2f4ca562f3953d6354a406da412c3160bb2"
+  },
+  "native_cli": {
+    "functional_pass": true,
+    "checks": {
+      "pause_keeps_committed_bytes_and_frames": true,
+      "resume_uses_same_pid": true,
+      "graceful_stop": true,
+      "restart_same_task_new_pid": true,
+      "json_jsonl_and_filtered_canonical_equal": true,
+      "csv_all_fields": true,
+      "txt_md_counts": true,
+      "checkpoint_bytes_and_identities": true,
+      "source_unchanged": true,
+      "logs_no_errors": true,
+      "all_frames_observed": true,
+      "txt_md_time_source_precision": true,
+      "media_references_exist": true
+    },
+    "exported_rows": 10,
+    "canonical_rows": 15,
+    "frames": 4,
+    "counts": {
+      "detected_messages": 22,
+      "dedup_removed": 7,
+      "empty_ocr_frames": 0,
+      "privacy_regions": 10,
+      "privacy_filtered_regions": 5,
+      "verified_motion_frames": 2,
+      "output_filtered": 5,
+      "written_messages": 10
+    },
+    "overlap": {
+      "frames": 4,
+      "moving_linked_observations": 2,
+      "same_view_linked_observations": 5,
+      "exported_repeat_candidates": 1,
+      "co_visible_distinct_groups": 1,
+      "unresolved_repeat_groups": 0
+    },
+    "source_files_unchanged": 58,
+    "limitations": [
+      "Bounded native sample, not whole-chat OCR accuracy",
+      "Conservative identity policy retains observations when moving OCR text differs",
+      "GUI native terminal acceptance remains deferred"
+    ]
+  },
+  "native_core_source_sha256": {
+    "cli/auto_wechat_scan.py": "869b0056b9bb0736fba5fc3592f1bc7140f005d23df797a54fb39a9e8db6386d",
+    "cli/full_timeline_scan.py": "b60d155b4cfd8a5c971efb449dd7005f3296add3ff71c4f5f5e81242d733b03f",
+    "cli/merge_exports.py": "d4f8a4b587276c60e67506e881a60f68c35f1aba2bc428c2d9661e2d479fac6d",
+    "cli/run_advanced_scan.py": "2a756441e25f99b0d37e835a440e82289757987afb23e2fd30fbc7b94393f11c",
+    "cli/run_extraction.py": "81e32954770a9c7e54785a87489ba64f9a64ca3849213c2e9c7461672f987b6d",
+    "controllers/__init__.py": "e63bcff8eba819e99bc0e32944cf6d783be6f6c454ea4bf98f95150ba2edbc23",
+    "controllers/main_controller.py": "2c6f85cf5a10d37b3ac3d3b663dc7d7e05f0aa1fbcb94719da6903b76c878b2a",
+    "models/__init__.py": "9d392078414e252cc38a4dcc541613fd4de1bcc8a0865ecbb77dcd080f63604e",
+    "models/config.py": "71e507c4b15632aa81eaa47394e118754b43b39348f045d914209fd1f1803ded",
+    "models/data_models.py": "2a5be9289884d871844862ac043d2bb720e376368cd1d39aa6e24280b64764e5",
+    "services/__init__.py": "49bf6eb40aae97ed6b5cc56f1909528998bd2615fd91173389828b4f89464ce3",
+    "services/advanced_scroll_controller.py": "b2968152323e56e43a72a2a15de045d48c3959962993558885dea6451d898f5b",
+    "services/atomic_io.py": "913518fb774dbdef6445ca8db275b49177205a13b62b40bb3dccc257b787ac10",
+    "services/auto_scroll_controller.py": "c82572a3afe98044e031025b8f95afab2a139c6369b83ca24b29da188aa14f50",
+    "services/capture_guard.py": "ae1ff515b223ea95259cdcba0c4c036d282d7fde5b41c2c39ce549692ab737d8",
+    "services/config_manager.py": "86ec731aade7fc12f69205744ecf5a6c59981738a9606faa4bc7881e909d64ed",
+    "services/frame_motion.py": "3e063b4cfa9d4c22d632d202f2b56ad6df58ea8832e72c32fe7cf8ac70b8ce11",
+    "services/image_deduplicator.py": "9c30cf56f3b9787f97cb1f03bf56a74ed4dbd6362ed8c3e703cf66b6bda70ba9",
+    "services/image_preprocessor.py": "04f5613565defdc7d9ec4d3327612930aa8e34c309e25516b43d83a3f74d92da",
+    "services/image_validator.py": "1702864e4d172154adde70add535f0a4224165435e0a07d74c9e179954a9ed67",
+    "services/journal_messages.py": "b46de6460102127a025a7255fa44707c09735d6ac75f4d722a4f5b2b8b28beb4",
+    "services/logging_manager.py": "0532857596629bae48278308aaf9e3e1cf2dc7a0d3bbbf769a2c1233ea24e3c4",
+    "services/message_codec.py": "f3e8b72c8a926f8084298041513f62e67094306efb2ffab40a811fb44dd925c3",
+    "services/message_filters.py": "bda0e1204aea8613d523d0d803d32042bdfc05f6a10daf9563cae2b51f260ae9",
+    "services/message_parser.py": "7f6ca1f4bb74737d49e7aefc2d38e1c6d2b0bc1f10b3e38435dcbf07b803d900",
+    "services/message_times.py": "cb8c438d9fab61c925714ca63dc88d1a9c080d92712f0ee5ef8b23118b73773c",
+    "services/message_tracker.py": "b810480dc8d30653fd0d06294326f1950665fef4258e1af87f4b585538f25ada",
+    "services/native_scroll.py": "73d50c8f1772ef0a8e146a60ec8ac03a1c022be848f6d179ff9c52465afdc6bd",
+    "services/ocr_layout.py": "b84324d935907f57d3e604f9bd9a929d949dc677483385eece46198930898252",
+    "services/ocr_processor.py": "97c6c59510f460076d95a18be9a80b70d7b6b2fdafe227b2498f3d917fc7ba4b",
+    "services/scan_session.py": "19d846450aba9d0efcd7f4fb3066a4a72884ba557ee869240aa78c91e17c4db4",
+    "services/storage_manager.py": "adabaceba9aa3ca4a332cc163243db8d98204e235b02c2958c008983a2868e57",
+    "services/view_fingerprint.py": "96c4d83722a541830dd4096ae9c7721fe944b9007bc6bfd21887226396b163ff",
+    "ui/progress.py": "c8b6d249aed6a9187b5a1e9826e9bedae233a16897c61665a92a8c096957ed20"
+  },
+  "prior_native_scopes": [
+    {
+      "direction": "down",
+      "functional_pass": true,
+      "exported_rows": 6,
+      "canonical_rows": 9,
+      "frames": 3,
+      "counts": {
+        "detected_messages": 13,
+        "dedup_removed": 4,
+        "empty_ocr_frames": 0,
+        "privacy_regions": 4,
+        "privacy_filtered_regions": 3,
+        "verified_motion_frames": 1,
+        "output_filtered": 3,
+        "written_messages": 6
+      },
+      "overlap": {
+        "frames": 3,
+        "moving_linked_observations": 0,
+        "same_view_linked_observations": 4,
+        "exported_repeat_candidates": 0,
+        "co_visible_distinct_groups": 0,
+        "unresolved_repeat_groups": 0
+      },
+      "source_files_unchanged": 58,
+      "limitations": [
+        "Bounded native sample, not whole-chat OCR accuracy",
+        "Conservative identity policy retains observations when moving OCR text differs",
+        "GUI native terminal acceptance remains deferred"
+      ]
+    },
+    {
+      "direction": "up",
+      "functional_pass": true,
+      "exported_rows": 6,
+      "canonical_rows": 9,
+      "frames": 3,
+      "counts": {
+        "detected_messages": 14,
+        "dedup_removed": 5,
+        "empty_ocr_frames": 0,
+        "privacy_regions": 5,
+        "privacy_filtered_regions": 3,
+        "verified_motion_frames": 1,
+        "output_filtered": 3,
+        "written_messages": 6
+      },
+      "overlap": {
+        "frames": 3,
+        "moving_linked_observations": 0,
+        "same_view_linked_observations": 5,
+        "exported_repeat_candidates": 0,
+        "co_visible_distinct_groups": 0,
+        "unresolved_repeat_groups": 0
+      },
+      "source_files_unchanged": 58,
+      "limitations": [
+        "Bounded native sample, not whole-chat OCR accuracy",
+        "Conservative identity policy retains observations when moving OCR text differs",
+        "GUI native terminal acceptance remains deferred"
+      ]
+    }
+  ],
+  "ten_hour_pipeline_unchanged": true,
+  "ten_hour_pipeline_sha256": {
+    "services/advanced_scroll_controller.py": "b2968152323e56e43a72a2a15de045d48c3959962993558885dea6451d898f5b",
+    "services/auto_scroll_controller.py": "c82572a3afe98044e031025b8f95afab2a139c6369b83ca24b29da188aa14f50",
+    "services/image_preprocessor.py": "04f5613565defdc7d9ec4d3327612930aa8e34c309e25516b43d83a3f74d92da",
+    "services/ocr_processor.py": "97c6c59510f460076d95a18be9a80b70d7b6b2fdafe227b2498f3d917fc7ba4b",
+    "services/message_parser.py": "7f6ca1f4bb74737d49e7aefc2d38e1c6d2b0bc1f10b3e38435dcbf07b803d900",
+    "services/message_tracker.py": "b810480dc8d30653fd0d06294326f1950665fef4258e1af87f4b585538f25ada",
+    "services/frame_motion.py": "3e063b4cfa9d4c22d632d202f2b56ad6df58ea8832e72c32fe7cf8ac70b8ce11",
+    "services/scan_session.py": "19d846450aba9d0efcd7f4fb3066a4a72884ba557ee869240aa78c91e17c4db4",
+    "services/view_fingerprint.py": "96c4d83722a541830dd4096ae9c7721fe944b9007bc6bfd21887226396b163ff",
+    "services/journal_messages.py": "b46de6460102127a025a7255fa44707c09735d6ac75f4d722a4f5b2b8b28beb4",
+    "services/storage_manager.py": "adabaceba9aa3ca4a332cc163243db8d98204e235b02c2958c008983a2868e57",
+    "services/message_codec.py": "f3e8b72c8a926f8084298041513f62e67094306efb2ffab40a811fb44dd925c3",
+    "services/image_validator.py": "1702864e4d172154adde70add535f0a4224165435e0a07d74c9e179954a9ed67",
+    "scripts/p2_scan_benchmark.py": "53fd935f54ba0ffe6bd4d06862fe9fe50665c65f843faf314a5e78ab860a2eb2"
+  },
+  "after_native_changes": [
+    "VERSION metadata",
+    "GUI window title reads VERSION",
+    "public documentation and aggregate evidence"
+  ],
+  "limitations": [
+    "Native acceptance is a bounded four-frame sample, not overall recognition accuracy.",
+    "Conservative moving-frame identity rules retain observations when OCR text differs.",
+    "GUI native terminal comparison remains unverified.",
+    "Model smoke reuses existing local weights; first model download is not tested.",
+    "Only macOS arm64/Python3.12/CPU desktop runtime is covered."
+  ]
+}
