@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "file_count": 325,
-  "tree_sha256": "0ef3615f97d70a12bb486f92cbc0b36787eec855a5431da5538fbcc0d6ea1ba0",
+  "file_count": 326,
+  "tree_sha256": "15dcebe1ff14b977874e66e10e2bfe16691f19215388a7591c09013caa0d89ce",
   "files": [
     {
       "path": ".github/workflows/privacy-scan.yml",
@@ -20,8 +20,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 2112,
-      "sha256": "245299158d33541eddfc6486e4b78241e634939bb0ea5b03106d47e23d5dce38"
+      "size": 2240,
+      "sha256": "31e2f9fce383e666ae439c7404bbe3c4e5d1d0e835e3f5929b190fb7fbf02f7c"
     },
     {
       "path": "NOTICE",
@@ -30,8 +30,8 @@
     },
     {
       "path": "README.md",
-      "size": 6319,
-      "sha256": "9b3b1225cf533737fc32dd8259a05b8afea595185880c928edccd50f458e5b79"
+      "size": 6651,
+      "sha256": "4850cad7e6d63cdbe84004f1d9203a4bc08d4642ca654b5e0d1f20fef55a6c42"
     },
     {
       "path": "RELEASE_NOTES.md",
@@ -390,8 +390,8 @@
     },
     {
       "path": "benchmarks/quality_v2/README.md",
-      "size": 7990,
-      "sha256": "d4bd3ef39a6351fb74875bf3efce0c67132bf83c097a7a6ffaf25c4cb7aa3c73"
+      "size": 9324,
+      "sha256": "9ee938f8f0bfba3ba1499342ea308cc00a3676b2b727cf7d4a39802efa8db66e"
     },
     {
       "path": "benchmarks/quality_v2/after_dev.json",
@@ -465,8 +465,8 @@
     },
     {
       "path": "benchmarks/quality_v2/development_pr_validation_20261204.json",
-      "size": 2063,
-      "sha256": "2141f73a1379af28a07f7b3b091f5d166736534325f329b2c4958ce713d32c0f"
+      "size": 2708,
+      "sha256": "823e3ffa951b974d87f201ef360e97765e5157f47bb6df8491ee73a162757838"
     },
     {
       "path": "benchmarks/quality_v2/down-0-0.png",
@@ -1119,6 +1119,11 @@
       "sha256": "366d2ff864ae0aa6de853a4859fcb05edb87370896e9df6182063157024a848d"
     },
     {
+      "path": "benchmarks/quality_v2/stability_20261204.json",
+      "size": 34480,
+      "sha256": "3758aa804b717134e84aab141eea5102309a879e183639af081617aa61befe1c"
+    },
+    {
       "path": "benchmarks/quality_v2/stationary_resume_regression.json",
       "size": 7358,
       "sha256": "2de9eb3e08619fe884bbe1b2a1cc1c0287669b0f12b41f5517e14e268f1ed376"
@@ -1235,13 +1240,13 @@
     },
     {
       "path": "docs/development_log.md",
-      "size": 62483,
-      "sha256": "19e01ae305fe4121aa21e94f28147802c8208af6c735ba26ac9fc5fc5f7f3b6c"
+      "size": 64892,
+      "sha256": "f85407681f58aef0bd05124942a10444c3b08f81d467a193f9a59f3c65f28b8e"
     },
     {
       "path": "docs/development_review_and_optimization_plan_20261203.md",
-      "size": 17487,
-      "sha256": "25a6b01037abe767c21341fb137e7a2d54fb8a0b38e36eb506ed42d19f258a9a"
+      "size": 17821,
+      "sha256": "596a1a147e8b7af9f72ca97e01166cecf76a51948af7d2d6cf6f952998f13537"
     },
     {
       "path": "docs/optimization_plan.md",

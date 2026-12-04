@@ -1,6 +1,6 @@
 # WeChatMsgGrabber 微信聊天记录获取助手
 
-最近发布版本：**3.1.0-beta.1，预发布测试版**。本分支包含后续开发改进，尚未发布新的安装包。
+最近发布版本：**3.1.0-beta.1，预发布测试版**。本分支包含后续开发改进，尚未发布新版本。
 
 [![Python Tests](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml)
 
@@ -84,7 +84,9 @@ python scripts/privacy_scan.py --fail-on-warning
 
 离线测试不操作真实桌面，也不下载 OCR 模型。合成数据见 [P1 基准](benchmarks/p1_synthetic_v1/README.md)，完整生产识别路径的最新指标见 [独立合成基准 v2](benchmarks/quality_v2/README.md)，历史结果见 [P2 基准](benchmarks/p2_capture_v1/README.md)，两小时回放方法见 [验证协议](docs/p2_recognition_protocol.md)；使用标注文字的解析测试不等同于 OCR 准确率。完整开发依赖使用 `requirements-dev.txt`。
 
-macOS arm64 上，上一轮实现已完成 [2 小时合成回放](benchmarks/p2_capture_v1/README.md)；识别与内存改进通过独立合成集、固定负载内存对照和 5 分钟真实 OCR 回放。后续绿色图片与恢复修复通过已知样本回归，见 [验证结果](benchmarks/quality_v2/README.md)。当前生产 CLI 已完成 [3 帧受限原生流程验收](benchmarks/quality_v2/native_acceptance_20261204.json)，覆盖暂停/继续、跨进程恢复、重复关联和多格式核对。GUI 原生流程与当前代码更长时间回放仍待独立验收。
+macOS arm64 上，当前扫描链路已完成 [2 小时真实 OCR 合成回放](benchmarks/quality_v2/stability_20261204.json)：4950 帧、10310 条持久化记录，暂停/继续、检查点重读和多格式核对各 117 次通过。回放用合成帧替代窗口截图与系统滚动。生产 CLI 另完成 [3 帧受限原生流程验收](benchmarks/quality_v2/native_acceptance_20261204.json)，覆盖暂停/继续、跨进程恢复、重复关联和多格式核对。GUI 真实 Tk 控制测试使用合成子进程，原生截图兼容性尚未验收通过；十小时长跑、真实聊天整体识别质量与干净安装仍待验证。
+
+扫描链路和 GUI 选区修复提交的 [macOS/Linux CI](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/runs/47260619241) 各通过 354 项离线回归。两小时回放 RSS 从 821.08 MiB 增至 1027.34 MiB，采样峰值 1043.39 MiB，长期内存仍需优化。
 
 开发和打包流程见 [发布流程](docs/release_process.md)。
 

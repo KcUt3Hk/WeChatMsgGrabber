@@ -3,23 +3,23 @@
   "scope": "development_pr_ci_and_gui_controls",
   "pull_request": "https://github.com/KcUt3Hk/WeChatMsgGrabber/pull/8",
   "ci": {
-    "sha": "7ce23f8956a7a5058c9dfe606c7a1ce26b87cee1",
-    "run": 47258575421,
+    "sha": "9ca23a9f3fd2117301fb0f7434e5f3c7897a63d9",
+    "run": 47260619241,
     "results": [
       {
         "platform": "offline-tests-ubuntu-latest",
-        "tests": 352,
+        "tests": 354,
         "failures": 0,
         "errors": 0
       },
       {
         "platform": "offline-tests-macos-latest",
-        "tests": 352,
+        "tests": 354,
         "failures": 0,
         "errors": 0
       }
     ],
-    "run_url": "https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/runs/47258575421"
+    "run_url": "https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/runs/47260619241"
   },
   "gui_controls": {
     "scope": "real_tk_event_loop_synthetic_session_worker_no_ocr_or_desktop",
@@ -39,7 +39,7 @@
     "frames": 2,
     "records": 2,
     "callback_errors": [],
-    "event_loop_ticks": 27,
+    "event_loop_ticks": 26,
     "worker_exit": 0
   },
   "gui_log": {
@@ -57,11 +57,33 @@
     "frames": 0,
     "parent_preview_available": true,
     "child_screen_preflight": true,
-    "child_actual_window_image_available": false
+    "child_actual_window_image_available": false,
+    "normal_user_terminal_comparison": "deferred"
   },
   "limitations": [
     "GUI control acceptance uses a synthetic worker and a withdrawn real Tk window; it does not validate native WeChat capture or GUI visual layout.",
-    "The two-hour replay is running; no pass is claimed here.",
-    "Native GUI capture requires separate validation in the normal user launch context."
-  ]
+    "Native GUI capture failed in the agent launch context; the normal user terminal comparison is deferred.",
+    "The two-hour synthetic replay does not cover native capture or GUI operation."
+  ],
+  "initial_ci": {
+    "sha": "7ce23f8956a7a5058c9dfe606c7a1ce26b87cee1",
+    "run": 47258575421,
+    "results": [
+      {
+        "platform": "offline-tests-ubuntu-latest",
+        "tests": 352,
+        "failures": 0,
+        "errors": 0
+      },
+      {
+        "platform": "offline-tests-macos-latest",
+        "tests": 352,
+        "failures": 0,
+        "errors": 0
+      }
+    ],
+    "run_url": "https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/runs/47258575421"
+  },
+  "local_unit_tests": 354,
+  "stability_result": "stability_20261204.json"
 }
