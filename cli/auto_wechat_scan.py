@@ -184,7 +184,7 @@ def main():
             raise ValueError('任务已完成；请使用合并工具读取已有 JSONL，不重复启动扫描')
         controller = MainController()
         from services.capture_guard import require_frontmost_wechat
-        controller.capture_guard = require_frontmost_wechat
+        controller.capture_guard = lambda: require_frontmost_wechat(controller.scroll.get_chat_area_bounds())
         controller.ocr.config = ocr_cfg
         if args.title_override:
             controller.scroll.set_title_override(args.title_override)

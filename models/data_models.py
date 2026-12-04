@@ -118,6 +118,7 @@ class OCRResult:
     confidence: float
     bounding_boxes: List[Rectangle]
     processing_time: float
+    text_regions: List["TextRegion"] = field(default_factory=list)
 
 
 @dataclass
@@ -136,3 +137,5 @@ class TextRegion:
     bounding_box: Rectangle
     confidence: float
     type: str = "text"  # "text" or "image"
+    container_id: Optional[str] = None  # Local region provenance, not a message identity
+    container_box: Optional[Rectangle] = None  # Independently detected visible bubble

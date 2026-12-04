@@ -9,3 +9,5 @@ pandas==2.2.2
 pyobjc-core==12.0; sys_platform == "darwin"
 pyobjc-framework-Cocoa==12.0; sys_platform == "darwin"
 pyobjc-framework-Quartz==12.0; sys_platform == "darwin"
+# Stability benchmark process telemetry.
+psutil==7.2.2

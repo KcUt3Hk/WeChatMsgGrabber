@@ -119,3 +119,14 @@ def test_window_close_waits_for_worker_to_flush(gui):
     gui._on_close_window()
     gui.root.withdraw.assert_called_once()
     gui.root.destroy.assert_not_called()
+
+
+def test_macos_preview_uses_window_capture_without_desktop_fallback(gui, monkeypatch):
+    from services import capture_guard
+    from models.data_models import Rectangle
+    capture = Mock(side_effect=RuntimeError('not visible'))
+    monkeypatch.setattr(capture_guard, 'capture_wechat_region', capture)
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    with pytest.raises(RuntimeError, match='not visible'):
+        gui._capture_region_for_preview(20, 40, 80, 60)
+    capture.assert_called_once_with(Rectangle(20, 40, 80, 60), allow_background=True)

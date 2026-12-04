@@ -25,9 +25,9 @@ class ParseOptions:
     line_grouping_horizontal_gap: int = 40
     # X threshold to differentiate left vs right alignment (heuristic)
     left_right_split_x: Optional[int] = None  # If None, inferred from regions
-    # Extra sticker keywords provided by caller; merged到内置集合
+    # Legacy compatibility option; ordinary words do not establish stickers.
     extra_sticker_keywords: Optional[List[str]] = None
-    # 将“纯emoji或短句+emoji”视为贴图的最大长度阈值（字符数）
+    # Legacy compatibility option; emoji text remains text.
     emoji_sticker_max_length: int = 8
     # 紧凑卡片识别开关与阈值
     enable_compact_card: bool = True
@@ -47,23 +47,27 @@ class MessageParser:
     def parse_wechat_time(text: str, reference_date: datetime):
         return parse_visible_time(text, reference_date)[0]
 
-    def parse(self, regions, captured_at=None):
+    def parse(self, regions, captured_at=None, frame_width=None):
         captured_at = captured_at or datetime.now().astimezone()
         reference = getattr(self, 'reference_time', None) or captured_at
-        messages = self._parse_regions(regions)
+        messages = self._parse_regions(regions,frame_width=frame_width)
         assign_frame_times(messages, reference, captured_at)
         return messages
 
     @staticmethod
     def _region_bounds(regions):
         """Keep source geometry on every parsing path, including merged messages."""
+        visual = [getattr(r,'container_box',None) for r in regions]
+        if visual and all(box is not None and box == visual[0] for box in visual):
+            box = visual[0]
+            return Rectangle(box.x,box.y,box.width,box.height)
         left = min(r.bounding_box.x for r in regions)
         top = min(r.bounding_box.y for r in regions)
         right = max(r.bounding_box.x + r.bounding_box.width for r in regions)
         bottom = max(r.bounding_box.y + r.bounding_box.height for r in regions)
         return Rectangle(left, top, right - left, bottom - top)
 
-    def _parse_regions(self, regions: List[TextRegion]) -> List[Message]:
+    def _parse_regions(self, regions: List[TextRegion], frame_width=None) -> List[Message]:
         """Parse text regions into messages.
 
         函数级注释：
@@ -101,6 +105,8 @@ class MessageParser:
         # 更稳健的左右分割线：以“全图近似宽度的一半”为基线
         # 若调用方显式提供 left_right_split_x，则优先使用
         split_x = self.options.left_right_split_x
+        if split_x is None and frame_width is not None and frame_width > 0:
+            split_x = frame_width / 2
         if split_x is None:
             try:
                 # 以所有区域的右侧坐标最大值近似整图宽度（因为区域来自同一整图）
@@ -131,7 +137,13 @@ class MessageParser:
             v_gap = v_gap_raw if v_gap_raw > 0 else 0
             h_gap = abs(region.bounding_box.x - last.bounding_box.x)
 
-            if v_gap <= self.options.line_grouping_vertical_gap and h_gap <= self.options.line_grouping_horizontal_gap:
+            same_visual = bool(region.container_box and last.container_box and region.container_id==last.container_id)
+            different_visual = bool(region.container_box and last.container_box and region.container_id!=last.container_id)
+            same_crop = bool(region.container_id and region.container_id==last.container_id)
+            line_gap = self.options.line_grouping_vertical_gap
+            if same_crop:
+                line_gap = max(line_gap,min(32,.75*min(last.bounding_box.height,region.bounding_box.height)))
+            if same_visual or (not different_visual and v_gap <= line_gap and h_gap <= self.options.line_grouping_horizontal_gap):
                 current_group.append(region)
             else:
                 bubbles.append(current_group)
@@ -293,11 +305,12 @@ class MessageParser:
                 voice_hints = ["[语音]", "语音", "voice", "audio"]
                 system_hints = ["你已添加", "已成为你的朋友", "系统消息", "joined", "left", "invited"]
                 seq_contents = [info.get("content", "")] + [bf.get("content", "") for bf in bubble_infos[i+1:j]]
-                has_special = any(
+                has_special = any(getattr(r, "type", "text") in {"image", "sticker"} for r in merged_regions) or any(
                     any(h in c for h in (image_hints + voice_hints + system_hints))
                     for c in seq_contents
                 )
-                if (not has_special) and self._should_merge_bubbles_as_text(merged_lines):
+                provenance = {r.container_id for r in merged_regions if getattr(r,'container_id',None)}
+                if (not has_special) and not provenance and self._should_merge_bubbles_as_text(merged_lines):
                     # 引用清洗在合并后的文本上进行一次，以避免昵称/时间戳影响
                     q_meta, sanitized_merged = self._extract_quote_and_sanitize(list(merged_lines))
                     merged_text = "\n".join([ln for ln in sanitized_merged if ln])
@@ -377,13 +390,6 @@ class MessageParser:
                 i += 1
                 continue
 
-            # [FIX] 过滤 OCR 乱码（如误读的表情包），置空后可触发后续的几何识别逻辑
-            is_garbage_fallback = False
-            if self._is_garbage_text(content):
-                # print(f"DEBUG: Garbage text detected: '{content}'")
-                content = ""
-                is_garbage_fallback = True
-
             # 时间分隔消息（系统）优先识别，避免被贴图/普通文本误判
             if self._is_time_separator(content):
                 # Update context time from the separator text
@@ -407,70 +413,17 @@ class MessageParser:
                 )
                 i += 1
                 continue
-            # 贴图/表情包识别：在常规类型分类之前进行一次“短句 + 语气词”启发式判断
-            # 若命中，则将类型置为 STICKER；文本为空时保留记录并在导出阶段给出备注
-            if self._looks_like_sticker_text(sanitized):
+            # Require structural placeholders or explicit visual media evidence.
+            # Empty OCR, large boxes and punctuation do not establish an image.
+            has_sticker = any(getattr(r, "type", "text") == "sticker" for r in info["bubble"])
+            has_image = any(getattr(r, "type", "text") == "image" for r in info["bubble"])
+            if has_sticker or self._looks_like_sticker_text(sanitized):
                 msg_type = MessageType.STICKER
-                # 若 OCR 未识别到文字（或全部为空白），仍保留消息记录，文本置空
-                if not content.strip():
-                    content = ""
+            elif has_image:
+                msg_type = MessageType.IMAGE
             else:
-                # 无文字气泡几何识别：当文本为空时，基于包围盒尺寸与长宽比判断媒体气泡
-                if not content.strip():
-                    has_sticker_region = any(getattr(r, "type", "text") == "sticker" for r in info["bubble"])
-                    has_image_region = any(getattr(r, "type", "text") in ("image", "sticker") for r in info["bubble"])
-                    
-                    bw = int(info.get("bbox_w", 1))
-                    bh = int(info.get("bbox_h", 1))
-                    area = bw * bh
-                    aspect = bw / max(bh, 1)
-                    
-                    # 绝对阈值：过滤掉极小区域
-                    # 如果已有 image 标记，则放宽几何检查（信任上游判断）
-                    # [MOD] 放宽阈值以支持较小的表情包/Emoji (原: 60px/5000px -> 40px/2000px)
-                    # [FIX] Relax aspect ratio for long screenshots (0.5->0.2) or wide images (2.5->5.0)
-                    is_valid_geometry = (min(bw, bh) >= 40 and area >= 2000 and 0.2 <= aspect <= 5.0)
-                    
-                    if has_sticker_region:
-                        msg_type = MessageType.STICKER
-                    elif has_image_region or is_valid_geometry:
-                        # 当上游已经明确标记为 image 时，优先信任标记，不做“乱码回退”的宽高比否决。
-                        if is_garbage_fallback and (not has_image_region):
-                            if aspect > 3.0:
-                                msg_type = MessageType.UNKNOWN
-                                logging.getLogger(__name__).debug(
-                                    f"Rejecting garbage fallback as image due to wide aspect {aspect:.2f}"
-                                )
-                            else:
-                                if 0.8 <= aspect <= 1.25 and area <= 25000:
-                                    msg_type = MessageType.STICKER
-                                else:
-                                    msg_type = MessageType.IMAGE
-                        else:
-                            if 0.8 <= aspect <= 1.25 and area <= 25000:
-                                msg_type = MessageType.STICKER
-                            else:
-                                msg_type = MessageType.IMAGE
-                    else:
-                        # print("DEBUG: Invalid geometry for empty content, marking UNKNOWN")
-                        msg_type = MessageType.UNKNOWN
-                else:
-                    # [NEW] Check if any region is explicitly marked as image by OCR processor
-                    has_sticker_region = any(getattr(r, "type", "text") == "sticker" for r in info["bubble"])
-                    has_image_region = any(getattr(r, "type", "text") in ("image", "sticker") for r in info["bubble"])
+                msg_type = self._classify_message_type(content)
 
-                    if has_sticker_region:
-                        msg_type = MessageType.STICKER
-                    elif has_image_region:
-                        msg_type = MessageType.IMAGE
-                        logging.getLogger(__name__).info(f"📸 Bubble classified as IMAGE by OCR type flag. Content: '{content[:10]}...'")
-                    # [NEW] 即使有文字，也可能是包含文字的图片（如海报、广告图）
-                    # 结合字体大小、气泡尺寸和内容特征进行判断
-                    elif self._is_likely_image_with_text(info["bubble"], content):
-                        msg_type = MessageType.IMAGE
-                    else:
-                        msg_type = self._classify_message_type(content)
-            
             msg_id = str(uuid.uuid4())
             msg = Message(
                 id=msg_id,
@@ -502,115 +455,24 @@ class MessageParser:
         return messages
 
     def _is_likely_image_with_text(self, bubble_regions: List[TextRegion], content: str) -> bool:
+        """Only explicit upstream media evidence can override recognized text.
+
+        Font size, sparse layout, confidence and words also occur in normal
+        messages. Keeping text is safer than discarding it as an image crop.
         """
-        Check if a text-containing bubble is likely an image (poster, ad, screenshot).
-        
-        Criteria:
-        1. Large font size: If any text line has height > 40px (heuristic for poster titles).
-        2. Sparse layout: Large total height but few lines.
-        3. Keywords: Ad/Poster related keywords combined with geometry.
-        """
-        if not bubble_regions:
-            return False
-            
-        try:
-            # 1. Geometry Metrics
-            heights = [r.bounding_box.height for r in bubble_regions]
-            max_h = max(heights) if heights else 0
-            
-            min_y = min(r.bounding_box.y for r in bubble_regions)
-            max_y = max(r.bounding_box.y + r.bounding_box.height for r in bubble_regions)
-            total_h = max_y - min_y
-            
-            line_count = len(bubble_regions)
-            
-            # 2. Font Size Heuristic (Poster titles are usually large)
-            # Standard chat font is usually 20-30px. 40px is a safe threshold for "Big Title".
-            # [Updated] Increased to 60px to account for Retina scaling (2x).
-            if max_h >= 60:
-                logging.getLogger(__name__).info(f"Image detection: Max line height {max_h} > 60. Content: {content[:20]}...")
-                return True
-                
-            # Safety: If too many lines, it's likely a long text or screenshot of conversation
-            if line_count > 10:
-                return False
-                
-            # 3. Layout Heuristic (Large vertical space but sparse text)
-            # If total height > 150px and average line spacing is large (> 60px/line)
-            # [Updated] Increased threshold to 60px to avoid capturing double-spaced text bubbles.
-            if total_h > 150:
-                avg_space_per_line = total_h / max(line_count, 1)
-                if avg_space_per_line > 60:
-                    logging.getLogger(__name__).info(f"Image detection: Sparse layout (H={total_h}, AvgSpace={avg_space_per_line:.1f}). Content: {content[:20]}...")
-                    return True
-                else:
-                    logging.getLogger(__name__).debug(f"Image detection: Sparse layout check failed. H={total_h}, AvgSpace={avg_space_per_line:.1f} <= 60. Content: {content[:20]}...")
-
-            # 4. Content + Layout Heuristic
-            # If it contains ad keywords AND has a somewhat large layout
-            ad_keywords = ["USDT", "L" + "Bank", "合约", "中奖", "扫码", "二维码", "海报", "发件人", "截图", "详情", "点击", "长按"]
-            if any(k in content for k in ad_keywords) and total_h >= 120: # Increased from 80
-                logging.getLogger(__name__).info(f"Image detection: Keyword match in large bubble (H={total_h}). Content: {content[:20]}...")
-                return True
-
-            # 5. [NEW] Low Text Density Heuristic (Large area but few characters)
-            # Example: A photo with just a small logo text or noise
-            # Area > 40000 (e.g. 200x200) and char count < 30
-            bbox_w = max(r.bounding_box.x + r.bounding_box.width for r in bubble_regions) - min(r.bounding_box.x for r in bubble_regions)
-            area = bbox_w * total_h
-            if area > 40000 and len(content.strip()) < 30:
-                 logging.getLogger(__name__).info(f"Image detection: Low text density (Area={area}, Chars={len(content.strip())}). Content: {content[:20]}...")
-                 return True
-
-            # 6. [NEW] Absolute Height Heuristic
-            # If a bubble is very tall, it's almost certainly an image (or long screenshot), not a text bubble
-            # Standard text bubble rarely exceeds 400px unless it's a copy-paste essay
-            if total_h > 300:
-                logging.getLogger(__name__).info(f"Image detection: Large height ({total_h} > 300). Content: {content[:20]}...")
-                return True
-
-            # 7. [NEW] Small Low-Confidence Heuristic (Stickers/Emojis with garbage text)
-            # e.g. a 50x50 sticker detected as text "xx" with low confidence
-            avg_conf = sum(r.confidence for r in bubble_regions) / max(len(bubble_regions), 1)
-            bbox_w = max(r.bounding_box.x + r.bounding_box.width for r in bubble_regions) - min(r.bounding_box.x for r in bubble_regions)
-            area = bbox_w * total_h
-            if area >= 900 and area <= 40000 and len(content.strip()) < 8 and avg_conf < 0.6:
-                 logging.getLogger(__name__).info(f"Image detection: Small low-conf bubble (Area={area}, Conf={avg_conf:.2f}, Text='{content}').")
-                 return True
-
-            # Log why we failed if it was somewhat large
-            if total_h > 100:
-                logging.getLogger(__name__).info(f"Image detection REJECTED: H={total_h}, MaxH={max_h}, LineCount={line_count}. Content: {content[:20]}...")
-                
-        except Exception as e:
-            logging.getLogger(__name__).error(f"Image detection error: {e}")
-            pass
-        
-        return False
+        return bool(bubble_regions) and all(getattr(r, "type", "text") == "image" for r in bubble_regions)
 
     def _classify_message_type(self, content: str) -> MessageType:
-        """Classify the message type based on content heuristics.
-
-        This is a simple baseline classifier using keywords; a production
-        implementation can combine visual cues and richer patterns.
-        """
-        text = content.lower()
-        # Common hints (Chinese and English)
-        image_hints = ["[图片]", "图片", "photo", "image", "img"]
-        voice_hints = ["[语音]", "语音", "voice", "audio"]
-        system_hints = ["你已添加", "已成为你的朋友", "系统消息", "joined", "left", "invited"]
-
-        if any(hint in content for hint in image_hints):
+        """Recognize structural placeholders, never ordinary discussion words."""
+        import re
+        text = content.strip()
+        if re.fullmatch(r"\[(?:图片|image|photo)\]", text, re.IGNORECASE):
             return MessageType.IMAGE
-        if any(hint in content for hint in voice_hints):
+        if re.fullmatch(r"\[(?:语音|voice|audio)\](?:\s*\d+(?:秒|s|[\"′″]))?", text, re.IGNORECASE):
             return MessageType.VOICE
-        if any(hint in content for hint in system_hints):
+        if text.startswith(("你已添加", "已成为你的朋友", "系统消息：")):
             return MessageType.SYSTEM
-
-        # Default to TEXT if content is non-empty
-        if content.strip():
-            return MessageType.TEXT
-        return MessageType.UNKNOWN
+        return MessageType.TEXT if text else MessageType.UNKNOWN
 
     def _is_time_separator(self, content: str) -> bool:
         try:
@@ -734,40 +596,9 @@ class MessageParser:
         return text
 
     def _looks_like_sticker_text(self, lines: List[str]) -> bool:
-        """Check if text looks like a sticker description (short, emojis, mood words)."""
-        if not lines:
-            return False
-        content = "\n".join(lines).strip()
-        
-        # DEBUG
-        # print(f"DEBUG: Checking sticker for '{content}' len={len(content)} ord={[ord(c) for c in content]}")
-        
-        if len(content) > self.options.emoji_sticker_max_length:
-            return False
-            
-        # 1. Common sticker phrases (mood words)
-        sticker_keywords = ["晚安", "早安", "哈哈", "收到", "好的", "OK", "ok", "谢谢", "加油", "开心", "难过", "流泪", "再见", "拜拜", "打卡"]
-        if any(k in content for k in sticker_keywords):
-            return True
-            
-        # 2. Repeated chars (e.g. "？？？", "！！！", "哈哈哈")
-        # If it's short and repetitive, and not just basic punctuation/digits
-        if len(set(content)) == 1 and len(content) >= 1:
-             import re
-             # Exclude simple punctuation/digits (e.g. "...", "111")
-             if not re.match(r'^[a-zA-Z0-9\.,;\'"\?!\-]+$', content):
-                 return True
-
-        # 3. Contains Emoji (Simple heuristic)
-        # Check for high unicode code points (Supplementary Planes) where many emojis live
-        # Also check BMP emojis (e.g. ☺ which is 0x263A, or others in 0x2000-0x3000 range? No, most are > 0x1F000)
-        # But wait, 0x1F000 is 126976.
-        # ord('😄') is 128516. 128516 > 126976. So it should be True.
-        if any(ord(c) > 0x1F000 for c in content):
-            # print(f"DEBUG: Found emoji char {ord(content[0])}")
-            return True
-            
-        return False
+        """Text replies and Unicode emoji do not prove a sticker attachment."""
+        import re
+        return bool(re.fullmatch(r"\[(?:贴图|表情包|sticker)\]", "\n".join(lines).strip(), re.IGNORECASE))
 
     def _extract_share_card(self, content: str) -> Optional[ShareCard]:
         """Extract share card info from content."""
@@ -871,31 +702,17 @@ class MessageParser:
         )
 
     def _extract_quote_and_sanitize(self, lines: List[str]):
-        """Extract quote meta and return sanitized lines."""
-        if not lines:
-            return None, lines
-
-        cleaned = [ln.strip() for ln in lines if (ln or "").strip()]
-        if len(cleaned) < 3:
+        """Require an explicit quotation marker before removing any body text."""
+        import re
+        cleaned = [part.strip() for line in lines for part in line.splitlines() if part.strip()]
+        if len(cleaned) < 2:
             return None, cleaned
-
-        first = cleaned[0]
-        second = cleaned[1]
-        if self._is_timestamp_line(first) or self._is_timestamp_line(second):
+        marker = re.fullmatch(r"(?:\[引用\]|引用|回复)\s*[:：]?\s*([^:：]{1,40})[:：]\s*(.+)", cleaned[0])
+        if not marker:
             return None, cleaned
-
-        nickname = first.replace("<", "").replace(">", "").strip()
-        quoted_text = second.strip()
-        label = "我" if nickname.startswith("我") else "对方"
-        meta = QuoteMeta(original_nickname=nickname, original_sender_label=label, quoted_text=quoted_text)
-
-        sanitized: list[str] = [quoted_text]
-        for ln in cleaned[2:]:
-            if self._is_timestamp_line(ln):
-                continue
-            sanitized.append(ln)
-
-        return meta, sanitized
+        nickname, quoted = marker.groups()
+        meta = QuoteMeta(nickname.strip(), "我" if nickname.strip()=="我" else "对方", quoted.strip())
+        return meta, cleaned[1:]
 
     def _is_compact_card(self, bubble_infos) -> bool:
         """Check if bubbles form a compact card."""

@@ -3,6 +3,8 @@ OCR processing module for WeChatMsgGraber.
 Handles PaddleOCR integration and image text recognition.
 """
 import time
+from functools import wraps
+from collections.abc import Iterator
 import logging
 from typing import List, Optional, Tuple, Dict, Any
 from collections import OrderedDict
@@ -13,6 +15,7 @@ from dataclasses import asdict
 import cv2
 import numpy as np
 from PIL import Image
+from services.ocr_layout import text_rows, unique_text_regions, merge_crop_candidates, text_containers, bind_text_containers
 # 模块级占位符：PaddleOCR
 # 说明（函数级注释风格）：
 # - 为了兼容单元测试中的 patch('services.ocr_processor.PaddleOCR')，
@@ -33,6 +36,15 @@ os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 from models.data_models import OCRResult, TextRegion, Rectangle
 from models.config import OCRConfig
 from services.image_preprocessor import ImagePreprocessor
+
+
+def serialized_inference(method):
+    """Protect the shared predictor and consume its results before another call."""
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._inference_lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 class OCRProcessor:
@@ -77,6 +89,7 @@ class OCRProcessor:
         # - 采用简单的累加计数与总耗时（毫秒），在接口中计算均值与命中率；
         # - 通过线程锁保护写入，避免多线程环境计数竞争。
         self._metrics_lock = threading.Lock()
+        self._inference_lock = threading.RLock()
         self._metrics: Dict[str, float] = {
             # 调用次数与总耗时（毫秒）
             "process_image_calls": 0,
@@ -288,6 +301,11 @@ class OCRProcessor:
                             "total_process_num": 0,
                             # 显式指定轻量级模型版本，避免默认下载 Server 版大模型
                             "ocr_version": "PP-OCRv4",
+                            # Desktop captures are planar and upright. Document
+                            # rotation/unwarping would invalidate source polygons.
+                            "use_doc_orientation_classify": False,
+                            "use_doc_unwarping": False,
+                            "use_textline_orientation": bool(self.config.use_angle_cls),
                         }
 
                     # 2) 测试环境兼容：如果 PaddleOCR 被 unittest.mock.Mock 替换，则直接传递完整参数
@@ -306,6 +324,7 @@ class OCRProcessor:
                         test_kwargs = {k: v for k, v in full_kwargs.items() if k in ("lang","use_angle_cls","use_gpu","show_log")}
                         self.logger.debug("Detected mocked PaddleOCR; passing expected kwargs for testing.")
                         self.ocr_engine = _PaddleOCR(**test_kwargs)
+                        self.engine_init_kwargs = deepcopy(test_kwargs)
                     else:
                         # 3) 运行时安全：检查参数签名
                         try:
@@ -351,6 +370,7 @@ class OCRProcessor:
                         self.logger.info(f"Initializing PaddleOCR engine with kwargs: {sanitized_kwargs}")
                         self.logger.debug(f"DEBUG: Calling PaddleOCR constructor with: {sanitized_kwargs}")
                         self.ocr_engine = _PaddleOCR(**sanitized_kwargs)
+                        self.engine_init_kwargs = deepcopy(sanitized_kwargs)
                         self.logger.debug("DEBUG: PaddleOCR constructor returned")
 
                     # If we reach here, init succeeded
@@ -842,6 +862,7 @@ class OCRProcessor:
         except Exception as e:
             self.logger.debug(f"Extended paddlex offline patch failed (optional): {e}")
         
+    @serialized_inference
     def process_image(self, image: Image.Image, preprocess: bool = True, preprocess_options: Optional[dict] = None, is_cropped_region: bool = False) -> OCRResult:
         """
         Process image and extract text using OCR.
@@ -1076,6 +1097,8 @@ class OCRProcessor:
 
             try:
                 ocr_results = _safe_ocr_call(image_array)
+                if isinstance(ocr_results, Iterator):
+                    ocr_results = list(ocr_results)
                 # 调试：在需要时输出原始OCR返回结构，便于诊断端到端识别失败
                 if os.getenv("WECHATMSGG_OCR_DEBUG"):
                     try:
@@ -1097,6 +1120,8 @@ class OCRProcessor:
                     # Save RGB image to ensure 3-channel input for OCR
                     processed_image.save(tmp_path)
                     ocr_results = _safe_ocr_call(tmp_path)
+                    if isinstance(ocr_results, Iterator):
+                        ocr_results = list(ocr_results)
                     if os.getenv("WECHATMSGG_OCR_DEBUG"):
                         try:
                             sample = None
@@ -1117,19 +1142,29 @@ class OCRProcessor:
             # 使用统一的标准化与构建逻辑，避免不同 PaddleOCR 版本导致的解析差异
             unified_lines = self._normalize_ocr_output(ocr_results)
             text_regions = self._build_text_regions(unified_lines, scale_factor=scale_factor)
+            # OCR polygons include preprocessing padding, in the scaled space.
+            padding = (15 if preprocess and is_cropped_region else 0) * scale_factor
+            if padding:
+                for region in text_regions:
+                    box = region.bounding_box
+                    left = max(0, box.x-padding); top = max(0, box.y-padding)
+                    right = min(image.width, box.x+box.width-padding)
+                    bottom = min(image.height, box.y+box.height-padding)
+                    region.bounding_box = Rectangle(round(left), round(top), max(0,round(right-left)), max(0,round(bottom-top)))
             self.logger.debug(f"OCR processed {len(text_regions)} text regions in {time.time() - start_time:.2f}s")
 
             # 统一聚合 OCRResult
             processing_time = time.time() - start_time
             bounding_boxes = [region.bounding_box for region in text_regions]
-            combined_text = "\n".join([region.text for region in text_regions])
+            combined_text = "\n".join(region.text for region in text_rows(text_regions))
             avg_confidence = sum([region.confidence for region in text_regions]) / len(text_regions) if text_regions else 0.0
 
             result_obj = OCRResult(
                 text=combined_text,
                 confidence=avg_confidence,
                 bounding_boxes=bounding_boxes,
-                processing_time=processing_time
+                processing_time=processing_time,
+                text_regions=text_regions
             )
 
             # 整图 OCR 结果缓存（LRU）：仅在非裁剪区域时启用
@@ -1623,6 +1658,7 @@ class OCRProcessor:
 
     # 注意：上方重复的 extract_text_regions 定义（错误返回 OCRResult）已移除，保留并统一到下方正确实现。
     
+    @serialized_inference
     def extract_text_regions(self, image: Image.Image, preprocess: bool = True, preprocess_options: Optional[dict] = None) -> List[TextRegion]:
         """
         Extract individual text regions from image.
@@ -1716,6 +1752,8 @@ class OCRProcessor:
 
             try:
                 ocr_results = _safe_ocr_call(image_array)
+                if isinstance(ocr_results, Iterator):
+                    ocr_results = list(ocr_results)
             except Exception as e:
                 # Fallback to using a temporary file path if array input is unsupported
                 self.logger.warning("Direct array OCR call failed (%s). Falling back to temp file path...", str(e))
@@ -1726,6 +1764,8 @@ class OCRProcessor:
                     # Save RGB image to ensure 3-channel input for OCR
                     processed_image.save(tmp_path)
                     ocr_results = _safe_ocr_call(tmp_path)
+                    if isinstance(ocr_results, Iterator):
+                        ocr_results = list(ocr_results)
                 finally:
                     if tmp_path and os.path.exists(tmp_path):
                         try:
@@ -2162,6 +2202,7 @@ class OCRProcessor:
                         height=reg.height
                     ))
                 detected_regions = mapped_regions
+            detected_regions = merge_crop_candidates(detected_regions)
             if len(detected_regions) > max_regions:
                 regions_by_area = sorted(
                     detected_regions,
@@ -2318,19 +2359,35 @@ class OCRProcessor:
                 for future in futures:
                     try:
                         region_rect, cropped_image, ocr_result = future.result()
-                        # Create TextRegion with the detected rectangle and OCR text
-                        if ocr_result.text.strip():  # 仅包含识别出文字的区域
-                            text_region = TextRegion(
-                                text=ocr_result.text,
-                                bounding_box=region_rect,
-                                confidence=ocr_result.confidence
-                            )
-                            results.append((text_region, ocr_result))
+                        if ocr_result.text.strip():
+                            words = getattr(ocr_result, 'text_regions', None) or []
+                            if words:
+                                mapped = []
+                                for word in words:
+                                    box = word.bounding_box
+                                    if box.width <= 0 or box.height <= 0:
+                                        continue
+                                    mapped.append(TextRegion(word.text,
+                                        Rectangle(region_rect.x+box.x,region_rect.y+box.y,box.width,box.height),
+                                        word.confidence,container_id=f'{region_rect.x}:{region_rect.y}:{region_rect.width}:{region_rect.height}'))
+                                if mapped:
+                                    for row in text_rows(mapped):
+                                        results.append((row,ocr_result))
+                                else:
+                                    results.append((TextRegion(ocr_result.text,region_rect,ocr_result.confidence),ocr_result))
+                            else:
+                                # Older engines and adapters may not expose polygons.
+                                results.append((TextRegion(ocr_result.text,region_rect,ocr_result.confidence),ocr_result))
                         else:
-                            # 无文字：记录为候选，稍后统一进行“媒体气泡”几何判定
-                            empty_candidates.append((region_rect, cropped_image, ocr_result))
+                            empty_candidates.append((region_rect,cropped_image,ocr_result))
                     except Exception as e:
                         self.logger.error(f"Concurrent processing failed for region: {e}")
+
+            containers = text_containers(image)
+            recognized = unique_text_regions([r for r,_ in results])
+            recognized = bind_text_containers(recognized, containers)
+            rows = text_rows(recognized)
+            results = [(row, OCRResult(row.text,row.confidence,[row.bounding_box],0,[row])) for row in rows]
 
             # 二次处理：对“无文字”的候选区域应用几何/相对尺寸启发式，生成占位 TextRegion
             try:
@@ -2377,7 +2434,9 @@ class OCRProcessor:
                         overlapped = False
                         for existing, _ in results:
                             iou = self._rect_iou(existing.bounding_box, rect)
-                            if iou >= 0.65:
+                            a = existing.bounding_box
+                            inter = max(0,min(a.x+a.width,rect.x+rect.width)-max(a.x,rect.x))*max(0,min(a.y+a.height,rect.y+rect.height)-max(a.y,rect.y))
+                            if iou >= 0.65 or inter/max(1,a.width*a.height) >= .8:
                                 overlapped = True
                                 break
                         if not overlapped:
@@ -2386,82 +2445,9 @@ class OCRProcessor:
                 # 启发式失败不影响主流程，记录调试日志
                 self.logger.debug(f"Empty-bubble heuristic failed: {ge}")
 
-            # 三次处理：检查已识别为文本的区域，防止将图片误识别为乱码文本
-            # 尤其是置信度较低，或者几何特征强烈的区域
-            for i, (txt_reg, ocr_res) in enumerate(results):
-                if getattr(txt_reg, "type", "text") == "text":
-                    should_reclassify = False
-                    clean_txt = txt_reg.text.strip()
-                    has_chinese = any('\u4e00' <= c <= '\u9fff' for c in clean_txt)
-
-                    # 1. 置信度检查
-                    if txt_reg.confidence < 0.6:
-                        # 长文本保护 (>= 5 chars)
-                        if len(clean_txt) >= 5:
-                            if has_chinese:
-                                # 中文长文本，极难被转为图片，除非置信度极低
-                                if txt_reg.confidence < 0.2:
-                                    should_reclassify = True
-                            else:
-                                # 非中文长文本
-                                if txt_reg.confidence < 0.4:
-                                    should_reclassify = True
-                        
-                        # 短文本处理 (< 5 chars)
-                        else:
-                            if has_chinese:
-                                # 中文短文本 ("搞好了" conf~0.5) -> 保护
-                                if txt_reg.confidence < 0.3:
-                                    should_reclassify = True
-                            else:
-                                # 非中文短文本 -> 容易是误识
-                                should_reclassify = True
-                                
-                    # 2. 乱码/垃圾内容检查 (即使置信度 >= 0.6)
-                    else:
-                        # 极短且非数字非中文
-                        if len(clean_txt) <= 2 and not clean_txt.isdigit() and not has_chinese:
-                            should_reclassify = True
-                        # 短符号串
-                        elif len(clean_txt) < 5 and not has_chinese and not clean_txt.isalnum():
-                            should_reclassify = True
-                    
-                    if should_reclassify:
-                        # [Fix] Final safety check: Text bubbles usually have solid background (Green/White)
-                        # If it's a solid block, it's likely a text bubble, even if low confidence.
-                        try:
-                            bbox = txt_reg.bounding_box
-                            # Crop from original image to check color
-                            # Ensure coordinates are within bounds
-                            l, t = int(max(0, bbox.x)), int(max(0, bbox.y))
-                            r, b = int(min(image.width, l + bbox.width)), int(min(image.height, t + bbox.height))
-                            
-                            if r > l and b > t:
-                                region_crop = image.crop((l, t, r, b))
-                                # Use a stricter threshold (0.95) and combine with std dev check
-                                # Text bubbles are digitally solid, while photos (even dark ones) have noise.
-                                is_solid = self.preprocessor.is_solid_background(region_crop, threshold=0.95)
-                                
-                                if is_solid:
-                                    # Calculate std dev to distinguish solid color from low-contrast photo
-                                    # Solid text bubbles typically have std < 2.0 (background noise)
-                                    # Dark photos typically have std > 3.5 even if low contrast
-                                    arr = np.array(region_crop.convert('L'))
-                                    std = float(np.std(arr))
-                                    
-                                    if std < 3.0: # Only prevent if it's truly flat
-                                        self.logger.info(f"Prevented reclassification for solid background region: '{clean_txt}' (std={std:.2f})")
-                                        should_reclassify = False
-                                    else:
-                                        self.logger.debug(f"Solid background check passed but high std dev ({std:.2f}), allowing reclassification.")
-                        except Exception as bg_chk_err:
-                            self.logger.warning(f"Background check failed: {bg_chk_err}")
-            
-                    if should_reclassify:
-                        txt_reg.type = "image"
-                        self._refine_image_region(image, txt_reg)
-                        self.logger.debug(f"Reclassified text region as image: '{clean_txt}' (conf={txt_reg.confidence:.2f})")
-            
+            # Recognized text remains text. Confidence, script, short replies and
+            # punctuation cannot establish that a region is a photo or sticker.
+            # Empty candidates above still require separate visual media evidence.
             self.logger.debug(f"Processed {len(results)} text regions separately")
             # 写入整图级区域结果缓存（包括空结果，重复图像可快速返回）
             try:

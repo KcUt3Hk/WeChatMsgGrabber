@@ -1,0 +1,38 @@
+{
+  "protect-self": {
+    "image": {
+      "expected": 6,
+      "predicted": 0,
+      "correct": 0,
+      "protected_overlap": 6,
+      "precision": null,
+      "recall": 0.0
+    },
+    "sticker": {
+      "expected": 6,
+      "predicted": 6,
+      "correct": 6,
+      "protected_overlap": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  },
+  "full-local": {
+    "image": {
+      "expected": 6,
+      "predicted": 6,
+      "correct": 6,
+      "protected_overlap": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "sticker": {
+      "expected": 6,
+      "predicted": 6,
+      "correct": 6,
+      "protected_overlap": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  }
+}

@@ -1,0 +1,136 @@
+{
+  "python": "3.12.16",
+  "packages": {
+    "paddleocr": "3.3.1",
+    "paddlepaddle": "3.0.0",
+    "numpy": "1.26.4",
+    "Pillow": "12.1.1",
+    "opencv-contrib-python": "4.10.0.84",
+    "psutil": "7.2.2"
+  },
+  "ocr_requested_config": {
+    "language": "ch",
+    "confidence_threshold": 0.7,
+    "use_gpu": false,
+    "use_angle_cls": true,
+    "preprocess_enhance_quality": true,
+    "preprocess_reduce_noise": true,
+    "preprocess_noise_method": "bilateral",
+    "preprocess_convert_grayscale": true,
+    "preprocess_max_side": 3840,
+    "preprocess_crop_reduce_noise": false,
+    "preprocess_crop_convert_grayscale": true,
+    "preprocess_crop_max_side": 0,
+    "preprocess_region_detect_max_side": 0,
+    "preprocess_small_skip_noise_threshold": 0,
+    "preprocess_cv_threads": 0,
+    "enable_paddlex_yaml_cache": false,
+    "enable_paddlex_offline": true,
+    "enable_full_image_cache": true,
+    "full_image_cache_size": 16
+  },
+  "config_source_sha256": "71e507c4b15632aa81eaa47394e118754b43b39348f045d914209fd1f1803ded",
+  "model_fingerprint_scope": "Available cached official model payloads, recorded after the run; weights are not distributed",
+  "cached_model_payloads": [
+    {
+      "path": "PP-LCNet_x1_0_doc_ori/config.json",
+      "size": 2561,
+      "sha256": "e49f6be2fe4034232b05fb80d983a7b9bde4592d4a52812129c9a348057d3147"
+    },
+    {
+      "path": "PP-LCNet_x1_0_doc_ori/inference.json",
+      "size": 104441,
+      "sha256": "3580978602f309c3554508dd85d4fe09b73a7e0d80d7f9e63258f5b72c390c69"
+    },
+    {
+      "path": "PP-LCNet_x1_0_doc_ori/inference.pdiparams",
+      "size": 6754166,
+      "sha256": "e8d6e7c5d264507e40e58a655779059d616b20d7441ea22047d829eb3931989c"
+    },
+    {
+      "path": "PP-LCNet_x1_0_doc_ori/inference.yml",
+      "size": 766,
+      "sha256": "9e195eb729a8173588cd0e8a852c8b373aa606e79e77b4ac7d8346f5426caf26"
+    },
+    {
+      "path": "PP-LCNet_x1_0_textline_ori/config.json",
+      "size": 2487,
+      "sha256": "c1a2576f9713adabdc4a58d9d654fcc9ea93b6efd0e2d3581d5aab409a33f14f"
+    },
+    {
+      "path": "PP-LCNet_x1_0_textline_ori/inference.json",
+      "size": 104399,
+      "sha256": "b81929eeaff8e52db0fafb49c9fbfc5bc0572f81641fe0179cc52096323fb4d4"
+    },
+    {
+      "path": "PP-LCNet_x1_0_textline_ori/inference.pdiparams",
+      "size": 6743918,
+      "sha256": "0de2bcf996cf553e2b848dd7b1769dafffc6917b1ccdf55c1d8efe7909fbf743"
+    },
+    {
+      "path": "PP-LCNet_x1_0_textline_ori/inference.yml",
+      "size": 735,
+      "sha256": "8d5120d0e1a30a9df7ed46aa9119da3796ed066777089d1c1d705f132d5e90f9"
+    },
+    {
+      "path": "PP-OCRv4_mobile_det/config.json",
+      "size": 2871,
+      "sha256": "25b95390ab0264dc56cd61f88f61e110700eec419bf799e235230a50ff7591a9"
+    },
+    {
+      "path": "PP-OCRv4_mobile_det/inference.json",
+      "size": 229777,
+      "sha256": "05feef1acb00aa4cd7362b15f7f501fc4f99d7b1fa73c1c871e0c7b1504b0f5c"
+    },
+    {
+      "path": "PP-OCRv4_mobile_det/inference.pdiparams",
+      "size": 4692937,
+      "sha256": "54a85087b4d31fa3ea4e4aba100169a1ec3e3274cd3352b9068b3cfccbca7829"
+    },
+    {
+      "path": "PP-OCRv4_mobile_det/inference.yml",
+      "size": 903,
+      "sha256": "4f5bd0def48e20194d87d4c184a3ae3007a1299de7fed0ef763d3e7e873e77f6"
+    },
+    {
+      "path": "PP-OCRv4_mobile_rec/config.json",
+      "size": 128091,
+      "sha256": "26773626e73d17b4a6a6a39d15ee3a7820ddd05c3b71251894dc687e8174e81c"
+    },
+    {
+      "path": "PP-OCRv4_mobile_rec/inference.json",
+      "size": 217718,
+      "sha256": "30f78ace76b2cce756abba97eb17f4c79e776d88ad68dd44a787a3db84b407a7"
+    },
+    {
+      "path": "PP-OCRv4_mobile_rec/inference.pdiparams",
+      "size": 10766823,
+      "sha256": "948b8d2ca6ad4bd7b64c0ee3fb838a06db87d4cf57137173ce409c995df21012"
+    },
+    {
+      "path": "PP-OCRv4_mobile_rec/inference.yml",
+      "size": 53543,
+      "sha256": "1207e8ba3d3dad6b99115f7febf515f5ffc0d87ed77366d7a4b4b3f1709c005d"
+    },
+    {
+      "path": "UVDoc/config.json",
+      "size": 1489,
+      "sha256": "0ffdb1f399eee3eb7816fb79b1380f97f89039b955eee2e60d3f7336f6f30875"
+    },
+    {
+      "path": "UVDoc/inference.json",
+      "size": 190986,
+      "sha256": "2c2bc3e0f15e782cf8f2ad411b5033d99ca504fe88648f8054a5e925ba2336e0"
+    },
+    {
+      "path": "UVDoc/inference.pdiparams",
+      "size": 32054311,
+      "sha256": "810488899520e0da843b9bd9769ba4949f1c81e357f0eceb12d4a7da459c3eca"
+    },
+    {
+      "path": "UVDoc/inference.yml",
+      "size": 330,
+      "sha256": "be83d537b358f3ff87740e77e14a83ee9e9a7bb215c33d091b69e8bd5904fe39"
+    }
+  ]
+}

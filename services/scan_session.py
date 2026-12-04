@@ -92,7 +92,8 @@ class ScanSession:
 
     def validate_view(self, view):
         expected = self.state.get('view')
-        if expected is not None and expected != view:
+        from services.view_fingerprint import views_match
+        if expected is not None and not views_match(expected, view):
             self.state['status'] = 'needs_position'
             self.save()
             raise ResumeMismatch('聊天或视口与检查点不匹配；请恢复最后位置后再继续。已落盘消息保持不变。')

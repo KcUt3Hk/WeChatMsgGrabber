@@ -1,0 +1,83 @@
+{
+  "date": "2026-12-04",
+  "scope": "bounded_native_production_cli",
+  "entrypoint": "direct_process_cli_with_read_only_protected_frame_observer",
+  "privacy_mode": "protect-self",
+  "direction": "down",
+  "frames": 3,
+  "exported_rows": 7,
+  "checks": {
+    "pause_keeps_committed_bytes_and_frames": true,
+    "resume_uses_same_pid": true,
+    "graceful_stop": true,
+    "restart_graceful_stop": true,
+    "restart_new_pid": true,
+    "restart_same_task": true,
+    "json_jsonl_equal": true,
+    "csv_all_fields_equal": true,
+    "unique_message_keys": true,
+    "capture_time_aliases": true,
+    "all_frames_observed": true,
+    "bounded_frames": true,
+    "txt_md_present": true,
+    "no_unresolved_repeat_groups": true,
+    "verified_moving_overlap": true,
+    "fixed_source_unchanged": true,
+    "txt_record_headers_match": true,
+    "txt_canonical_values_present": true,
+    "md_record_headers_match": true,
+    "md_canonical_values_present": true
+  },
+  "functional_pass": true,
+  "observed_repeat_review_pass": true,
+  "counts": {
+    "detected_messages": 15,
+    "dedup_removed": 8,
+    "empty_ocr_frames": 0,
+    "privacy_regions": 28,
+    "privacy_filtered_regions": 0,
+    "verified_motion_frames": 1,
+    "output_filtered": 0,
+    "written_messages": 7
+  },
+  "overlap_evidence": {
+    "frames": 3,
+    "moving_linked_observations": 3,
+    "same_view_linked_observations": 5,
+    "exported_repeat_candidates": 0,
+    "co_visible_distinct_groups": 0,
+    "unresolved_repeat_groups": 0
+  },
+  "message_types": {
+    "text": 7
+  },
+  "unit_tests": 352,
+  "source_sha256": {
+    "cli/auto_wechat_scan.py": "bf93c6cdf7eb8da5bff3b66170f0e48bf4da04ffc4464e4974b5035a979e3c7c",
+    "controllers/main_controller.py": "1c85d505cc86b4808a4721474238b88460f88831755872ea580f96ea452b91ac",
+    "models/config.py": "71e507c4b15632aa81eaa47394e118754b43b39348f045d914209fd1f1803ded",
+    "models/data_models.py": "2a5be9289884d871844862ac043d2bb720e376368cd1d39aa6e24280b64764e5",
+    "scripts/live_wechat_acceptance.py": "87f74fabaf6a72355f1100c3f6bdbdf141d4b386931730f4444ec9b0322e8453",
+    "scripts/p2_scan_benchmark.py": "a15ae422d1b904f3fb5f1b14eaa00bdeecce40f9c0d2fb8eea38c76a62dadfd1",
+    "scripts/quality_benchmark.py": "94bd9cd2dd620c9804da241ed689f19967b0cfff1de8b1ae58d4767840072a79",
+    "services/advanced_scroll_controller.py": "b2968152323e56e43a72a2a15de045d48c3959962993558885dea6451d898f5b",
+    "services/auto_scroll_controller.py": "c82572a3afe98044e031025b8f95afab2a139c6369b83ca24b29da188aa14f50",
+    "services/capture_guard.py": "ae1ff515b223ea95259cdcba0c4c036d282d7fde5b41c2c39ce549692ab737d8",
+    "services/image_preprocessor.py": "04f5613565defdc7d9ec4d3327612930aa8e34c309e25516b43d83a3f74d92da",
+    "services/message_parser.py": "7f6ca1f4bb74737d49e7aefc2d38e1c6d2b0bc1f10b3e38435dcbf07b803d900",
+    "services/message_tracker.py": "b810480dc8d30653fd0d06294326f1950665fef4258e1af87f4b585538f25ada",
+    "services/native_scroll.py": "73d50c8f1772ef0a8e146a60ec8ac03a1c022be848f6d179ff9c52465afdc6bd",
+    "services/ocr_layout.py": "b84324d935907f57d3e604f9bd9a929d949dc677483385eece46198930898252",
+    "services/ocr_processor.py": "97c6c59510f460076d95a18be9a80b70d7b6b2fdafe227b2498f3d917fc7ba4b",
+    "services/scan_session.py": "e3fa1e4a0e5571a8ddd8c441300d1a0f6a8112b74bafc5710d71eb1ce6dd2e13",
+    "services/storage_manager.py": "067b3a0b423822aa582e80cf4057ac1ff90be3246ef7b0725d8a023dd6d64187",
+    "services/view_fingerprint.py": "96c4d83722a541830dd4096ae9c7721fe944b9007bc6bfd21887226396b163ff",
+    "ui/simple_gui.py": "25c9fc853ebe9efd3be1748a995128f10a49f3de3a0c5a39bb29e841d33ec9d4"
+  },
+  "limitations": [
+    "Three observed frames are not a general OCR accuracy measurement.",
+    "GUI event loop and nested worker capture were not verified.",
+    "No native two-hour or ten-hour stability claim.",
+    "No co-visible duplicate-text group occurred in this final sample; synthetic regressions cover that case."
+  ]
+}

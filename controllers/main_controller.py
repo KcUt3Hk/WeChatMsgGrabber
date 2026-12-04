@@ -14,6 +14,7 @@ from services.auto_scroll_controller import AutoScrollController
 from services.advanced_scroll_controller import AdvancedScrollController
 from services.image_preprocessor import ImagePreprocessor
 from services.ocr_processor import OCRProcessor
+from services.ocr_layout import layout_on_source
 from services.message_parser import MessageParser
 from services.image_validator import ImageValidator
 from services.image_deduplicator import ImageDeduplicator
@@ -30,6 +31,8 @@ class MainController:
     def __init__(self):
         self.logger = logging.getLogger(__name__)
         self.scroll = AutoScrollController()
+        from services.capture_guard import require_frontmost_wechat
+        self.capture_guard = lambda: require_frontmost_wechat(self.scroll.get_chat_area_bounds())
         self.pre = ImagePreprocessor()
         self.ocr = OCRProcessor()
         self.parser = MessageParser()
@@ -103,7 +106,7 @@ class MainController:
                 self.logger.warning(f"整图OCR（原始优化）回退失败：{e}")
 
         # Parse text regions into messages
-        messages = self.parser.parse(text_regions)
+        messages = self.parser.parse(layout_on_source(text_regions,img),frame_width=img.width)
         if tracker is not None:
             tracker.assign(messages, self.ocr._get_image_hash(img), frame_size=img.size)
 
@@ -269,7 +272,7 @@ class MainController:
 
             # 解析文本区域为消息
             try:
-                new_messages = self.parser.parse(text_regions)
+                new_messages = self.parser.parse(layout_on_source(text_regions,screenshot),frame_width=screenshot.width)
             except Exception as e:
                 self.logger.error(f"消息解析失败：{e}")
                 new_messages = []
@@ -568,7 +571,7 @@ class MainController:
         """
         from typing import Optional, Callable
         
-        messages: List[Message] = list(session.messages) if session else []
+        messages: List[Message] = session.messages if session else []
         seen_keys = {m.stable_key() for m in messages}
         if session:
             self.parser.reference_time = datetime.fromisoformat(session.state['reference_time'])
@@ -601,7 +604,8 @@ class MainController:
                 if session:
                     session.commit(new_msgs, state['tracker'], state['view'], state['counts'])
                 if new_msgs:
-                    messages.extend(new_msgs)
+                    if not session:
+                        messages.extend(new_msgs)
                     # 触发外部回调（如实时保存）
                     if on_batch_parsed:
                         try:

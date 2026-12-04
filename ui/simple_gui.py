@@ -548,6 +548,10 @@ class SimpleWechatGUI:
         - 若 pyautogui 不可用，回退到 ImageGrab.grab(bbox=...)；
         - 当检测到 retina scale 时，ImageGrab 回退路径会按 scale 放大 bbox。
         """
+        if sys.platform == 'darwin':
+            from models.data_models import Rectangle
+            from services.capture_guard import capture_wechat_region
+            return capture_wechat_region(Rectangle(x, y, w, h), allow_background=True)
         try:
             import pyautogui
 

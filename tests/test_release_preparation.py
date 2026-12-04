@@ -131,3 +131,20 @@ def test_only_verified_synthetic_png_without_metadata_can_be_published(source, t
     else:
         build_snapshot(source, tmp_path / 'destination')
         assert verify_snapshot(tmp_path / 'destination')['file_count'] > 0
+
+
+@pytest.mark.parametrize('protocol', ['quality-v2','unreviewed'])
+def test_quality_dataset_requires_its_explicit_synthetic_protocol(source,tmp_path,protocol):
+    from PIL import Image
+    folder=source/'benchmarks/quality_v2';folder.mkdir(parents=True)
+    picture=folder/'scene.png';Image.new('RGB',(40,40),'white').save(picture)
+    (folder/'manifest.json').write_text(json.dumps({'kind':'synthetic','protocol':protocol,'frames':[
+        {'image':picture.name,'sha256':hashlib.sha256(picture.read_bytes()).hexdigest()}]}))
+    target=tmp_path/'approved'
+    if protocol=='unreviewed':
+        with pytest.raises(ValueError,match='frozen synthetic'):
+            build_snapshot(source,target)
+    else:
+        manifest=build_snapshot(source,target)
+        assert 'benchmarks/quality_v2/scene.png' in {f['path'] for f in manifest['files']}
+        verify_snapshot(target)
