@@ -18,7 +18,7 @@ ROOT_FILES = {
 }
 SCRIPT_FILES = {
     'privacy_scan.py', 'prepare_release.py', 'release_manifest.py',
-    'recognition_benchmark.py', 'live_wechat_acceptance.py', 'p2_scan_benchmark.py', 'quality_benchmark.py', 'quality_memory_probe.py',
+    'recognition_benchmark.py', 'live_wechat_acceptance.py', 'p2_scan_benchmark.py', 'quality_benchmark.py', 'quality_memory_probe.py', 'long_run_memory_probe.py',
 }
 TREE_SUFFIXES = {
     'cli': {'.py'}, 'controllers': {'.py'}, 'models': {'.py'},

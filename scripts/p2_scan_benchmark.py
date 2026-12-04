@@ -20,6 +20,8 @@ from PIL import Image, ImageDraw, ImageFont
 from models.config import OutputConfig
 from models.data_models import Rectangle
 from services.message_codec import message_record, csv_record
+from services.message_codec import iter_json_array
+from itertools import zip_longest
 from services.message_parser import MessageParser, ParseOptions
 from services.message_tracker import FrameMessageTracker
 from services.ocr_processor import OCRProcessor
@@ -35,6 +37,7 @@ PIPELINE_SOURCES = ['services/advanced_scroll_controller.py', 'services/auto_scr
                     'services/message_parser.py', 'services/message_tracker.py',
                     'services/frame_motion.py', 'services/scan_session.py',
                     'services/view_fingerprint.py',
+                    'services/journal_messages.py',
                     'services/storage_manager.py', 'services/message_codec.py',
                     'services/image_validator.py', 'scripts/p2_scan_benchmark.py']
 
@@ -115,15 +118,13 @@ class ReplayPipeline:
                               exclude_fields=[], exclude_system_messages=False, exclude_time_only=False)
         self.storage = StorageManager(config)
         self.realtime = self.output / 'realtime.jsonl'
-        self.seen = set()
         self.scan.on_state_captured = self.commit
         self.export_count = self.resume_count = self.pause_count = 0
 
     def commit(self, state):
-        fresh = [m for m in state.get('messages', []) if m.stable_key() not in self.seen]
+        fresh = list(self.session.new_messages(state.get('messages', [])))
         self.session.commit(fresh, state['tracker'], state['view'], state['counts'])
         self.storage.append_messages_to_file(fresh, str(self.realtime), 'json')
-        self.seen.update(m.stable_key() for m in fresh)
 
     def scene(self, scene, direction):
         self.scan.message_tracker = FrameMessageTracker(direction, scene)
@@ -132,24 +133,29 @@ class ReplayPipeline:
     def capture(self, image):
         self.image = image
         self.scan.parser = MessageParser(ParseOptions(left_right_split_x=min(image.width, 1400)//2))
+        from datetime import datetime
+        self.scan.parser.reference_time = datetime.fromisoformat(self.session.state['reference_time'])
         state = self.scan._capture_scroll_state(self.session.state['frames']+1)
         self.scan._prune_history_images(keep_last=3)
         return state
 
     def resume(self):
         recovered = ScanSession(self.session.path)
-        if [message_record(m, internal=True) for m in recovered.messages] != [message_record(m, internal=True) for m in self.session.messages]:
-            raise AssertionError('Checkpoint recovery differs from committed messages')
+        self._assert_equal((message_record(m, internal=True) for m in recovered.messages),
+                           (message_record(m, internal=True) for m in self.session.messages),
+                           'Checkpoint recovery differs from committed messages')
+        previous = self.session
         self.session = recovered
         self.scan.session = recovered
         self.scan.message_tracker = FrameMessageTracker.restore(recovered.state['tracker'])
         recovered.validate_view(self.scan._current_view())
+        previous.identities.close()
         self.resume_count += 1
 
     def pause_resume(self):
         import threading
         request_control(self.session.path, 'pause')
-        before = self.session.journal.read_bytes()
+        before = StorageManager._file_digest(self.session.journal)
         frames = self.session.state['frames']
         errors = []
         def boundary():
@@ -165,7 +171,7 @@ class ReplayPipeline:
                 raise AssertionError('Pause was not acknowledged')
             time.sleep(.02)
         time.sleep(.15)
-        if before != self.session.journal.read_bytes() or frames != self.session.state['frames']:
+        if before != StorageManager._file_digest(self.session.journal) or frames != self.session.state['frames']:
             raise AssertionError('Paused checkpoint advanced')
         request_control(self.session.path, 'resume')
         thread.join(5)
@@ -173,32 +179,39 @@ class ReplayPipeline:
             raise AssertionError('Resume boundary failed')
         self.pause_count += 1
 
+    @staticmethod
+    def _assert_equal(left, right, label):
+        missing = object()
+        if any(a != b for a, b in zip_longest(left, right, fillvalue=missing)):
+            raise AssertionError(label)
+
     def verify_exports(self):
         paths = self.storage.save_messages_multiple(self.session.messages, 'replay', FORMATS)
         by_type = {p.suffix: p for p in paths}
-        records = [message_record(m) for m in self.session.messages]
-        if json.loads(by_type['.json'].read_text()) != records:
-            raise AssertionError('Final JSON differs')
-        lines = [json.loads(line) for line in self.realtime.read_text().splitlines()] if self.realtime.exists() else []
-        if lines != records:
-            raise AssertionError('Realtime JSONL differs')
+        def records():
+            return (message_record(m) for m in self.session.messages)
+        self._assert_equal(iter_json_array(by_type['.json']), records(), 'Final JSON differs')
+        if not self.realtime.exists():
+            if len(self.session.messages):
+                raise AssertionError('Realtime JSONL missing')
+        else:
+            with self.realtime.open() as f:
+                self._assert_equal((json.loads(line) for line in f), records(), 'Realtime JSONL differs')
         with by_type['.csv'].open(newline='') as f:
-            rows = list(csv.DictReader(f))
-        normalized = [{k: str(v) if v is not None else '' for k,v in csv_record(message_record(m)).items()} for m in self.session.messages]
-        if rows != normalized:
-            raise AssertionError('CSV fields differ')
+            normalized = ({k: str(v) if v is not None else '' for k,v in csv_record(row).items()} for row in records())
+            self._assert_equal(csv.DictReader(f), normalized, 'CSV fields differ')
         import re
-        from collections import Counter
         time_pattern = r" \(采集: ([^;]+); 来源: ([^;]*); 精度: ([^)]*)\)"
-        expected_times = Counter((m.timestamp.isoformat(), m.time_source, m.time_precision)
-                                 for m in self.session.messages)
         for suffix, prefix in [('.txt', r'^\['), ('.md', r'^- \[')]:
-            content = by_type[suffix].read_text()
-            if len(re.findall(prefix, content, re.MULTILINE)) != len(records):
+            with by_type[suffix].open() as f:
+                headers = sum(bool(re.match(prefix, line)) for line in f)
+            if headers != len(self.session.messages):
                 raise AssertionError('Human-readable export record count differs')
-            if Counter(re.findall(time_pattern, content)) != expected_times:
-                raise AssertionError('Human-readable export timestamps differ')
-        if len({m.stable_key() for m in self.session.messages}) != len(records):
+            with by_type[suffix].open() as f:
+                observed = (match for line in f for match in re.findall(time_pattern, line))
+                expected = ((m.timestamp.isoformat(), m.time_source, m.time_precision) for m in self.session.messages)
+                self._assert_equal(observed, expected, 'Human-readable export timestamps differ')
+        if len(self.session.identities) != len(self.session.messages):
             raise AssertionError('Duplicate durable identity')
         for m in self.session.messages:
             if m.content.endswith('.png') and not Path(m.content).is_file():
@@ -209,7 +222,7 @@ class ReplayPipeline:
                 if old != by_type[suffix]:
                     old.unlink()
         self.export_count += 1
-        return len(records)
+        return len(self.session.messages)
 
 
 def run_benchmark(output, split='holdout', privacy='protect-self', dataset=DATASET):
@@ -297,9 +310,35 @@ def run_benchmark(output, split='holdout', privacy='protect-self', dataset=DATAS
     return result
 
 
-def run_soak(output, seconds=7200, interval=2, privacy='protect-self', dataset=DATASET):
+def memory_acceptance(samples, elapsed, warmup, budget_mib, peak_rss, warmup_peak):
+    """Frozen long-run criteria: first post-warmup hour versus final hour."""
+    import statistics
+    if budget_mib is None:
+        return {'required': False, 'passed': None}
+    reference = [s['rss_bytes'] for s in samples if warmup <= s['elapsed_seconds'] < warmup + 3600]
+    final = [s['rss_bytes'] for s in samples if s['elapsed_seconds'] >= elapsed - 3600]
+    enough = elapsed >= warmup + 7200 and len(reference) >= 20 and len(final) >= 20
+    times = [0] + [s['elapsed_seconds'] for s in samples] + [elapsed]
+    max_gap = max(b-a for a, b in zip(times, times[1:]))
+    growth = (statistics.median(final)-statistics.median(reference))/1048576 if reference and final else None
+    peak_growth = (peak_rss-warmup_peak)/1048576
+    return {'required': True, 'passed': bool(enough and max_gap <= 180 and growth <= budget_mib and peak_growth <= 2*budget_mib),
+            'warmup_seconds': warmup, 'median_growth_limit_mib': budget_mib,
+            'peak_growth_limit_mib': 2*budget_mib, 'sufficient_windows': enough,
+            'reference_samples': len(reference), 'final_samples': len(final),
+            'max_progress_gap_seconds': max_gap, 'progress_gap_limit_seconds': 180,
+            'median_growth_mib': growth, 'peak_growth_mib': peak_growth,
+            'reference_rss_median_bytes': statistics.median(reference) if reference else None,
+            'final_rss_median_bytes': statistics.median(final) if final else None}
+
+
+def run_soak(output, seconds=7200, interval=2, privacy='protect-self', dataset=DATASET,
+             memory_budget_mib=None, memory_warmup=1800):
     if seconds <= 0 or interval < 0:
         raise ValueError('Positive duration and nonnegative interval required')
+    if memory_budget_mib is not None and (memory_budget_mib <= 0 or memory_warmup < 0 or seconds < memory_warmup + 7200):
+        raise ValueError('Memory gate requires a positive budget and two post-warmup hours')
+    frozen_context = pipeline_context()
     import psutil
     from datetime import datetime
     frames, digest = load_frames(dataset, 'all')
@@ -311,6 +350,21 @@ def run_soak(output, seconds=7200, interval=2, privacy='protect-self', dataset=D
     steps = cold_cycles = 0
     status = 'failed'
     initial_rss = process.memory_info().rss
+    import threading
+    rss_peak, warmup_peak = [initial_rss], [initial_rss]
+    sampling_stop = threading.Event()
+    sampler_errors = []
+    def sample_rss():
+        try:
+            while not sampling_stop.wait(1):
+                rss = process.memory_info().rss
+                rss_peak[0] = max(rss_peak[0], rss)
+                if time.monotonic()-start <= memory_warmup:
+                    warmup_peak[0] = max(warmup_peak[0], rss)
+        except Exception as exc:
+            sampler_errors.append(type(exc).__name__)
+    sampler = threading.Thread(target=sample_rss, daemon=True)
+    sampler.start()
     try:
         while time.monotonic()-start < seconds:
             frame = frames[steps % len(frames)]
@@ -341,6 +395,7 @@ def run_soak(output, seconds=7200, interval=2, privacy='protect-self', dataset=D
             latencies.append((time.monotonic()-t0)*1000)
             steps += 1
             if steps == 1 or time.monotonic()-samples[-1]['elapsed_seconds']-start >= 60:
+                before_validation_rss = process.memory_info().rss
                 pipe.resume()
                 pipe.pause_resume()
                 records = pipe.verify_exports()
@@ -350,6 +405,9 @@ def run_soak(output, seconds=7200, interval=2, privacy='protect-self', dataset=D
                 sample = dict(ocr_engine_calls=engine_calls, cold_cycles=cold_cycles, elapsed_seconds=round(time.monotonic()-start,3), steps=steps,
                               frames=pipe.session.state['frames'], records=records,
                               rss_bytes=process.memory_info().rss,
+                              rss_before_validation_bytes=before_validation_rss,
+                              sampled_peak_rss_bytes=rss_peak[0],
+                              canonical_backing='committed_jsonl', identity_keys=len(pipe.session.identities),
                               region_cache_entries=len(pipe.scan.ocr._region_results_cache),
                               crop_cache_entries=len(pipe.scan.ocr._ocr_cache))
                 samples.append(sample)
@@ -367,23 +425,37 @@ def run_soak(output, seconds=7200, interval=2, privacy='protect-self', dataset=D
         pipe.session.finish('stopped')
         status = 'passed'
     finally:
+        sampling_stop.set()
+        sampler.join(2)
         elapsed = time.monotonic()-start
+        final_rss = process.memory_info().rss
+        peak_rss = max(rss_peak[0], final_rss, *[s['rss_bytes'] for s in samples])
+        memory_check = memory_acceptance(samples, elapsed, memory_warmup, memory_budget_mib, peak_rss, warmup_peak[0])
+        final_context = pipeline_context()
+        source_unchanged = all(frozen_context[k] == final_context[k]
+                               for k in ('pipeline_source_sha256', 'source_sha256'))
+        if not source_unchanged or sampler_errors or (memory_budget_mib is not None and not memory_check['passed']):
+            status = 'failed'
         result = dict(protocol=PROTOCOL, status=status, scope='synthetic_capture_path_real_ocr',
                       started_at=started, ended_at=datetime.now().astimezone().isoformat(),
                       requested_seconds=seconds, elapsed_seconds=round(elapsed,3),
                       duration_met=elapsed >= seconds, dataset_sha256=digest, privacy_mode=privacy,
                       steps=steps, cold_cycles=cold_cycles, varied_text_frames=steps, frames=pipe.session.state['frames'], durable_records=len(pipe.session.messages),
-                      initial_rss_bytes=initial_rss, final_rss_bytes=process.memory_info().rss,
-                      peak_rss_bytes=max([initial_rss,process.memory_info().rss]+[s['rss_bytes'] for s in samples]),
+                      initial_rss_bytes=initial_rss, final_rss_bytes=final_rss,
+                      peak_rss_bytes=peak_rss, rss_sampling_seconds=1, sampler_errors=sampler_errors,
+                      memory_acceptance=memory_check,
                       pause_resume_checks=pipe.pause_count, checkpoint_reload_checks=pipe.resume_count,
                       export_checks=pipe.export_count, latency_ms_median=sorted(latencies)[len(latencies)//2] if latencies else None,
                       latency_ms_p95=sorted(latencies)[max(0,math.ceil(.95*len(latencies))-1)] if latencies else None,
                       counts=pipe.scan.counts, ocr_metrics=pipe.scan.ocr.get_metrics(),
-                      runtime=pipeline_context(), samples=samples,
+                      runtime=frozen_context, source_unchanged=source_unchanged, samples=samples,
                       limitations=['No native window capture or OS scrolling',
                                    'Synthetic counter text and periodic cold caches supplement a finite corpus',
                                    'Distinct replay scopes do not measure historical semantic duplicate rate'])
         write_json(Path(output)/'stability.json', round_timings(result))
+        pipe.session.identities.close()
+    if status != 'passed':
+        raise AssertionError('Long-run acceptance failed; see stability.json')
     return result
 
 
@@ -395,13 +467,16 @@ def main():
     parser.add_argument('--privacy', choices=['protect-self','full-local'], default='protect-self')
     parser.add_argument('--seconds', type=float, default=7200)
     parser.add_argument('--interval', type=float, default=2)
+    parser.add_argument('--memory-budget-mib', type=float, help='Post-warmup median RSS growth limit; peak limit is twice this value')
+    parser.add_argument('--memory-warmup', type=float, default=1800)
     args = parser.parse_args()
     logging.basicConfig(level=logging.ERROR)
     if args.mode == 'benchmark':
         result = run_benchmark(args.output, args.split, args.privacy)
         print(json.dumps({k:v for k,v in result.items() if k not in {'frames','runtime'}}, ensure_ascii=False))
     else:
-        result = run_soak(args.output, args.seconds, args.interval, args.privacy)
+        result = run_soak(args.output, args.seconds, args.interval, args.privacy,
+                          memory_budget_mib=args.memory_budget_mib, memory_warmup=args.memory_warmup)
         print(json.dumps({k:v for k,v in result.items() if k not in {'samples','runtime'}}, ensure_ascii=False))
 
 

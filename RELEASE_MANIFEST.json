@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "file_count": 326,
-  "tree_sha256": "15dcebe1ff14b977874e66e10e2bfe16691f19215388a7591c09013caa0d89ce",
+  "file_count": 331,
+  "tree_sha256": "eb8fe140db538a1f97850437dff87eb626db5eb78b609db9b14d8ba685094632",
   "files": [
     {
       "path": ".github/workflows/privacy-scan.yml",
@@ -734,6 +734,11 @@
       "sha256": "720b2a1878dabec9cbb53bfead30486d07b587b802e20b99e457178f7ad9a290"
     },
     {
+      "path": "benchmarks/quality_v2/memory_streaming_comparison_20261204.json",
+      "size": 3375,
+      "sha256": "45d2b612c9ebbf8f85a2d61b71356ce833ba3fac474b6bf308978cb6740a9dba"
+    },
+    {
       "path": "benchmarks/quality_v2/multiline-0-0.png",
       "size": 77696,
       "sha256": "a85d08a9df4ac4b9f0fd3b913443f7e4f9866eed945a91aae6d929a9bd3c9cd3"
@@ -1190,8 +1195,8 @@
     },
     {
       "path": "cli/auto_wechat_scan.py",
-      "size": 14593,
-      "sha256": "bf93c6cdf7eb8da5bff3b66170f0e48bf4da04ffc4464e4974b5035a979e3c7c"
+      "size": 14471,
+      "sha256": "869b0056b9bb0736fba5fc3592f1bc7140f005d23df797a54fb39a9e8db6386d"
     },
     {
       "path": "cli/full_timeline_scan.py",
@@ -1230,8 +1235,8 @@
     },
     {
       "path": "controllers/main_controller.py",
-      "size": 43665,
-      "sha256": "1c85d505cc86b4808a4721474238b88460f88831755872ea580f96ea452b91ac"
+      "size": 43894,
+      "sha256": "2c6f85cf5a10d37b3ac3d3b663dc7d7e05f0aa1fbcb94719da6903b76c878b2a"
     },
     {
       "path": "docs/ci_optimization.md",
@@ -1247,6 +1252,11 @@
       "path": "docs/development_review_and_optimization_plan_20261203.md",
       "size": 17821,
       "sha256": "596a1a147e8b7af9f72ca97e01166cecf76a51948af7d2d6cf6f952998f13537"
+    },
+    {
+      "path": "docs/long_run_memory_protocol.md",
+      "size": 3678,
+      "sha256": "633cd216a616e13a0e33099640ee08a0124cf8e8ecd02ade795c4eab5b3c0689"
     },
     {
       "path": "docs/optimization_plan.md",
@@ -1334,9 +1344,14 @@
       "sha256": "87f74fabaf6a72355f1100c3f6bdbdf141d4b386931730f4444ec9b0322e8453"
     },
     {
+      "path": "scripts/long_run_memory_probe.py",
+      "size": 3349,
+      "sha256": "3aed1618dfce5f1461ed4d6a8a12325c7ec093391ef6f416887902f16bf64479"
+    },
+    {
       "path": "scripts/p2_scan_benchmark.py",
-      "size": 22209,
-      "sha256": "a15ae422d1b904f3fb5f1b14eaa00bdeecce40f9c0d2fb8eea38c76a62dadfd1"
+      "size": 26742,
+      "sha256": "53fd935f54ba0ffe6bd4d06862fe9fe50665c65f843faf314a5e78ab860a2eb2"
     },
     {
       "path": "scripts/prepare_release.py",
@@ -1365,8 +1380,8 @@
     },
     {
       "path": "scripts/release_manifest.py",
-      "size": 8615,
-      "sha256": "d79fda3f1e7a3a6150695c9853ddff88852913853fd3149fb400e84e30171a8c"
+      "size": 8643,
+      "sha256": "d10227e01c76bd813b0525cf6aa439d6b91997ba39a2eda74b9dc4035aef4e82"
     },
     {
       "path": "services/__init__.py",
@@ -1419,14 +1434,19 @@
       "sha256": "1702864e4d172154adde70add535f0a4224165435e0a07d74c9e179954a9ed67"
     },
     {
+      "path": "services/journal_messages.py",
+      "size": 4544,
+      "sha256": "b46de6460102127a025a7255fa44707c09735d6ac75f4d722a4f5b2b8b28beb4"
+    },
+    {
       "path": "services/logging_manager.py",
       "size": 2026,
       "sha256": "0532857596629bae48278308aaf9e3e1cf2dc7a0d3bbbf769a2c1233ea24e3c4"
     },
     {
       "path": "services/message_codec.py",
-      "size": 4592,
-      "sha256": "dffc3e6fca71bdcb7fa69d99feceafba10d14864afeb5337f3eb1d27d59c4d8f"
+      "size": 6685,
+      "sha256": "f3e8b72c8a926f8084298041513f62e67094306efb2ffab40a811fb44dd925c3"
     },
     {
       "path": "services/message_filters.py",
@@ -1465,13 +1485,13 @@
     },
     {
       "path": "services/scan_session.py",
-      "size": 5511,
-      "sha256": "e3fa1e4a0e5571a8ddd8c441300d1a0f6a8112b74bafc5710d71eb1ce6dd2e13"
+      "size": 6268,
+      "sha256": "19d846450aba9d0efcd7f4fb3066a4a72884ba557ee869240aa78c91e17c4db4"
     },
     {
       "path": "services/storage_manager.py",
-      "size": 26376,
-      "sha256": "067b3a0b423822aa582e80cf4057ac1ff90be3246ef7b0725d8a023dd6d64187"
+      "size": 29727,
+      "sha256": "adabaceba9aa3ca4a332cc163243db8d98204e235b02c2958c008983a2868e57"
     },
     {
       "path": "services/view_fingerprint.py",
@@ -1575,8 +1595,8 @@
     },
     {
       "path": "tests/test_p2_replay.py",
-      "size": 3476,
-      "sha256": "7fc579af4498f06ffd94fe77a0677f84e165476dd20e18ac1b6a80363367425e"
+      "size": 3629,
+      "sha256": "cb0cbc72e0223bc5ba9e416563de4b807a16b3fd31312273272f8d0301ef2ef7"
     },
     {
       "path": "tests/test_privacy_media.py",
@@ -1607,6 +1627,11 @@
       "path": "tests/test_storage_recovery.py",
       "size": 9873,
       "sha256": "6838c8974fe376c842ce00720a746989bf3d71a9deaab763ba552dbc5a569f85"
+    },
+    {
+      "path": "tests/test_streaming_memory.py",
+      "size": 9597,
+      "sha256": "c5f0d5d8745227453ec882e35f97f8b92cea8051d826bc68591c9c7315eb8b31"
     },
     {
       "path": "tests/test_view_fingerprint.py",

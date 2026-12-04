@@ -22,8 +22,10 @@ def test_replay_runs_capture_preprocessing_resume_control_and_all_exports(deskto
         (TextRegion('请发图片',Rectangle(30,240,160,90),.9),None)])
     pipe = ReplayPipeline(tmp_path,privacy='full-local',engine=engine)
     pipe.scene('synthetic-regression','down')
+    pipe.session.state['reference_time']='2026-01-01T23:59:59+08:00'
     image = Image.new('RGB',(500,500),'white')
     state = pipe.capture(image)
+    assert pipe.scan.parser.reference_time.isoformat()=='2026-01-01T23:59:59+08:00'
     assert [m.message_type.value for m in state['messages']] == ['text','text']
     assert len(pipe.session.messages) == 2
     pipe.capture(image)

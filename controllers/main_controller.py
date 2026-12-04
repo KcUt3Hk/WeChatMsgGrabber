@@ -3,7 +3,7 @@ Main controller orchestrating window automation, OCR, and message parsing.
 """
 import logging
 import time
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 from models.data_models import Message, MessageType
 from datetime import datetime
@@ -549,7 +549,7 @@ class MainController:
         session=None,
         save_media: bool = True,
         privacy_mode: str = 'protect-self',
-    ) -> List[Message]:
+    ) -> Sequence[Message]:
         """
         高级聊天历史扫描 - 使用渐进式滑动和智能终止检测
         
@@ -571,8 +571,8 @@ class MainController:
         """
         from typing import Optional, Callable
         
-        messages: List[Message] = session.messages if session else []
-        seen_keys = {m.stable_key() for m in messages}
+        messages = session.messages if session else []
+        seen_keys = None if session else {m.stable_key() for m in messages}
         if session:
             self.parser.reference_time = datetime.fromisoformat(session.state['reference_time'])
 
@@ -582,6 +582,7 @@ class MainController:
         # 内部函数：处理并去重消息
         def _process_batch_messages(raw_messages: List[any]) -> List[Message]:
             new_unique: List[Message] = []
+            local_keys = set()
             for msg in raw_messages:
                 # 转换为标准消息格式并去重
                 if isinstance(msg, dict):
@@ -591,8 +592,11 @@ class MainController:
                     message_obj = msg
                 
                 key = message_obj.stable_key()
-                if key not in seen_keys:
-                    seen_keys.add(key)
+                known = key in session.identities if session else key in seen_keys
+                if key not in local_keys and not known:
+                    local_keys.add(key)
+                    if not session:
+                        seen_keys.add(key)
                     new_unique.append(message_obj)
             return new_unique
 

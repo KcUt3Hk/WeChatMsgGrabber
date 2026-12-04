@@ -209,7 +209,7 @@ def main():
             # Rebuild a filtered stream from the authoritative committed journal.
             # This removes interrupted tails and any unacknowledged append on restart.
             with atomic_text_writer(stream) as f:
-                for m in storage._apply_output_filters(session.messages):
+                for m in storage.output_view(session.messages):
                     if not args.skip_empty or m.content.strip():
                         import json
                         f.write(json.dumps(storage._message_to_dict(m), ensure_ascii=False) + '\n')
@@ -225,11 +225,9 @@ def main():
                 on_batch_parsed=on_batch, output_dir=out_cfg.directory,
                 session=session, save_media=not args.dry_run, privacy_mode=args.privacy_mode)
             if storage:
-                filtered = [m for m in messages if m.content.strip()] if args.skip_empty else messages
-                rows = storage._apply_output_filters(filtered)
+                rows = storage.output_view(messages, skip_empty=args.skip_empty,
+                                           aggressive=out_cfg.aggressive_dedup)
                 if rows or not args.skip_empty:
-                    if out_cfg.aggressive_dedup:
-                        rows = storage._deduplicate(rows)
                     # A resumed task exports a complete snapshot, not only rows absent
                     # from a previous stopped-task export in the directory index.
                     final_cfg = OutputConfig(**asdict(out_cfg))

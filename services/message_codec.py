@@ -84,6 +84,59 @@ def read_records(path, *, tolerate_tail=True):
     return rows
 
 
+def iter_json_array(path, *, chunk_size=65536):
+    """Strict incremental reader for exported arrays; memory follows one row."""
+    if chunk_size < 1:
+        raise ValueError('Positive JSON read chunk required')
+    decoder = json.JSONDecoder()
+    with Path(path).open(encoding='utf-8') as stream:
+        buffer, position, eof = '', 0, False
+        def next_character():
+            nonlocal buffer, position, eof
+            while True:
+                while position < len(buffer) and buffer[position].isspace():
+                    position += 1
+                if position < len(buffer):
+                    return buffer[position]
+                if eof:
+                    return None
+                buffer = stream.read(chunk_size)
+                position = 0
+                eof = not buffer
+        if next_character() != '[':
+            raise ValueError('JSON export must be an array')
+        position += 1
+        empty = next_character() == ']'
+        if empty:
+            position += 1
+        while not empty:
+            if next_character() in {None, ']'}:
+                raise ValueError('Missing JSON array record')
+            buffer, position = buffer[position:], 0
+            while True:
+                try:
+                    row, position = decoder.raw_decode(buffer)
+                    break
+                except json.JSONDecodeError:
+                    if eof:
+                        raise ValueError('Corrupt JSON array record') from None
+                    more = stream.read(chunk_size)
+                    eof = not more
+                    buffer += more
+            if not isinstance(row, dict):
+                raise ValueError('JSON export records must be objects')
+            yield row
+            separator = next_character()
+            if separator == ']':
+                position += 1
+                break
+            if separator != ',':
+                raise ValueError('Missing JSON array separator')
+            position += 1
+        if next_character() is not None:
+            raise ValueError('Trailing JSON export data')
+
+
 def repair_jsonl_tail(stream):
     """Prepare append without rereading an ever-growing complete journal."""
     size = stream.seek(0, 2)
