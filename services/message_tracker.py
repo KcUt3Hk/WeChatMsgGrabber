@@ -26,6 +26,24 @@ class FrameMessageTracker:
         self.pending = []
         self._motion_shift = None
         self.pixel_shift = None
+        self.previous_region_fingerprints = []
+
+    def _stationary_overlap(self, old, messages, region_fingerprints):
+        """Reuse only unique same-position, same-source-pixel observations."""
+        pairs = []
+        for i, a in enumerate(old):
+            key = (self.previous_region_fingerprints[i]
+                   if i < len(self.previous_region_fingerprints) else None)
+            if not isinstance(key, str) or not a.original_region:
+                continue
+            for j, b in enumerate(messages):
+                if (key == region_fingerprints[j] and a.original_region == b.original_region
+                        and self._signature(a)[:2] == self._signature(b)[:2] and self._compatible(a, b)):
+                    pairs.append((i, j))
+        return {j: old[i] for i, j in pairs
+                if sum(oi == i for oi, _ in pairs) == 1
+                and sum(nj == j for _, nj in pairs) == 1
+                and all((i - oi) * (j - nj) > 0 for oi, nj in pairs if (oi, nj) != (i, j))}
 
     @staticmethod
     def _signature(m):
@@ -200,11 +218,13 @@ class FrameMessageTracker:
         self.pending = [(p, misses) for identity, (p, misses) in projected.items()
                         if identity not in linked and misses <= 2][-64:]
 
-    def assign(self, messages: list[Message], frame_fingerprint=None, *, frame_size=None, pixel_shift=None) -> list[Message]:
+    def assign(self, messages: list[Message], frame_fingerprint=None, *, frame_size=None,
+               pixel_shift=None, stationary=False, region_fingerprints=None) -> list[Message]:
         """Assign identities to all observations and return only new messages.
 
         Moving overlap needs distinct ordered anchors, or independent pixel motion.
-        A long one-edit OCR variant can support motion but cannot reuse an ID.
+        Moving OCR near-matches support motion but cannot reuse an ID. A
+        validated stationary view additionally requires exact regional pixels.
         Without pixel evidence, single-anchor and repeated-only observations stay
         separate. Ambiguous mappings always remain separate.
         """
@@ -215,6 +235,8 @@ class FrameMessageTracker:
                 or self.direction == 'down' and pixel_shift >= -self.MOTION_SPREAD):
             pixel_shift = None
         self.pixel_shift = pixel_shift
+        region_fingerprints = (list(region_fingerprints) if region_fingerprints is not None
+                               and len(region_fingerprints) == len(messages) else [None] * len(messages))
         old = self.previous
         matched = {}
         same_frame = (frame_fingerprint is not None and frame_fingerprint == self.fingerprint
@@ -224,6 +246,11 @@ class FrameMessageTracker:
                       and all(self._compatible(a, b) for a, b in zip(old, messages)))
         if same_frame:
             matched = dict(enumerate(old))
+        elif (stationary or frame_fingerprint is not None and frame_fingerprint == self.fingerprint
+              ) and frame_size is not None and frame_size == self.frame_size:
+            # The caller's stationary proof is valid only before any scroll
+            # following a successfully verified checkpoint restoration.
+            matched = self._stationary_overlap(old, messages, region_fingerprints)
         else:
             matched = self._moving_overlap(old, messages, frame_size, pixel_shift)
             self._recover_pending(old, messages, matched, frame_size)
@@ -250,6 +277,7 @@ class FrameMessageTracker:
         self.previous = deepcopy(messages)
         self.fingerprint = frame_fingerprint
         self.frame_size = frame_size
+        self.previous_region_fingerprints = region_fingerprints
         return fresh
 
     @staticmethod
@@ -260,6 +288,7 @@ class FrameMessageTracker:
         from services.message_codec import message_record
         return {'direction': self.direction, 'conversation_id': self.conversation_id,
                 'fingerprint': self.fingerprint, 'frame_size': self.frame_size, 'pixel_shift': self.pixel_shift,
+                'previous_region_fingerprints': list(self.previous_region_fingerprints),
                 'pending': [{'message': message_record(m, internal=True), 'misses': misses}
                             for m, misses in self.pending],
                 'previous': [message_record(m, internal=True) for m in self.previous]}
@@ -272,4 +301,5 @@ class FrameMessageTracker:
         tracker.frame_size = tuple(data['frame_size']) if data.get('frame_size') else None
         tracker.pending = [(message_from_record(p['message']), p['misses']) for p in data.get('pending', [])]
         tracker.previous = [message_from_record(r) for r in data['previous']]
+        tracker.previous_region_fingerprints = list(data.get('previous_region_fingerprints', []))
         return tracker

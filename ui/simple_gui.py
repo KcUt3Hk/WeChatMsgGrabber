@@ -44,6 +44,7 @@ from models.data_models import Rectangle
 # 默认 Python 解释器：优先使用当前进程的解释器，其次回退到通用命令名
 # 说明：避免硬编码个人路径以提升跨平台可移植性
 PYTHON_BIN = sys.executable or "python3"
+MAX_DISPLAY_LOG_LINES = 2000
 
 
 class SimpleWechatGUI:
@@ -394,6 +395,10 @@ class SimpleWechatGUI:
         try:
             if threading.current_thread() is threading.main_thread():
                 self.log_text.insert(tk.END, text + "\n")
+                # Keep the display bounded; the worker's file log stays complete.
+                lines = int(self.log_text.index('end-1c').split('.')[0]) - 1
+                if lines > MAX_DISPLAY_LOG_LINES:
+                    self.log_text.delete('1.0', f'{lines - MAX_DISPLAY_LOG_LINES + 1}.0')
                 self.log_text.see(tk.END)
             else:
                 self.root.after(0, lambda: self._append_log(text))
@@ -548,6 +553,10 @@ class SimpleWechatGUI:
         - 若 pyautogui 不可用，回退到 ImageGrab.grab(bbox=...)；
         - 当检测到 retina scale 时，ImageGrab 回退路径会按 scale 放大 bbox。
         """
+        if sys.platform == 'darwin':
+            from models.data_models import Rectangle
+            from services.capture_guard import capture_wechat_region
+            return capture_wechat_region(Rectangle(x, y, w, h), allow_background=True)
         try:
             import pyautogui
 
@@ -689,7 +698,10 @@ class SimpleWechatGUI:
             except Exception:
                 return None
 
-            sx, sy = self._get_capture_scale_factors()
+            # Window captures may already be normalized to logical points.
+            # Use this image's scale, independent of desktop/Retina screenshots.
+            sx = float(img_win.width) / win_rect.width
+            sy = float(img_win.height) / win_rect.height
             if sx <= 0 or sy <= 0:
                 sx, sy = 1.0, 1.0
 

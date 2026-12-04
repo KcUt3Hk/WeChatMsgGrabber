@@ -842,7 +842,7 @@ class ImagePreprocessor:
                     pil_for_detect = image
                     scale0 = 1.0
 
-            arr = np.array(pil_for_detect)
+            arr = np.array(pil_for_detect.convert("RGB"))
             if arr.ndim == 2:
                 gray = arr.astype(np.uint8)
             else:
@@ -1330,11 +1330,53 @@ class ImagePreprocessor:
             self.logger.error(f"Quality score calculation failed: {e}")
             return 0.5  # Return neutral score on error
 
+    @staticmethod
+    def _green_component_has_media_evidence(contour, raw_mask, rgb, parents):
+        """Only exempt irregular, hole-free color inside an enclosing image.
+
+        Rectangular green bodies, glyph holes, clipped regions and uncertain
+        cases remain protected, including green chat bubbles inside screenshots.
+        No text recognizer is run before masking.
+        """
+        x,y,w,h = cv2.boundingRect(contour)
+        if cv2.contourArea(contour)/max(1,w*h) >= .85:
+            return False
+        if x <= 1 or y <= 1 or x+w >= rgb.shape[1]-1 or y+h >= rgb.shape[0]-1:
+            return False
+        filled = np.zeros((h,w),dtype=np.uint8)
+        local = contour - np.array([[[x,y]]])
+        cv2.drawContours(filled,[local],-1,255,cv2.FILLED)
+        # Closing may fill thin glyph strokes; check the original color mask.
+        if np.any((filled > 0) & (raw_mask[y:y+h,x:x+w] == 0)):
+            return False
+        for parent in parents:
+            px,py,pw,ph = cv2.boundingRect(parent)
+            if min(pw,ph) < 40 or pw*ph < max(4000,w*h*1.5):
+                continue
+            if px <= 1 or py <= 1 or px+pw >= rgb.shape[1]-1 or py+ph >= rgb.shape[0]-1:
+                continue
+            if not (px <= x+1 and py <= y+1 and px+pw >= x+w-1 and py+ph >= y+h-1):
+                continue
+            if cv2.contourArea(parent)/max(1,pw*ph) < .9:
+                continue
+            inset = max(3,round(min(pw,ph)*.08))
+            interior = raw_mask[py+inset:py+ph-inset,px+inset:px+pw-inset] > 0
+            if not interior.size or float(np.mean(interior)) > .6:
+                continue
+            top,bottom = float(np.mean(interior[0,:])),float(np.mean(interior[-1,:]))
+            left,right = float(np.mean(interior[:,0])),float(np.mean(interior[:,-1]))
+            # A picture needs non-green boundaries on opposing inner edges.
+            # Bubble borders stay green, even when their text is dense/colored.
+            if (top < .35 and bottom < .35) or (left < .35 and right < .35):
+                return True
+        return False
+
     def privacy_regions(self, image):
         """Locate green bubble backgrounds across light/dark WeChat palettes.
 
         HSV plus green-channel dominance tolerates display/color-profile changes.
-        Whole bounding boxes include black glyph holes, not just green pixels.
+        Whole bounding boxes include glyph holes, not just green pixels.
+        Only strong enclosing-image evidence can exempt irregular green patches.
         """
         rgb = np.asarray(image.convert('RGB'))
         hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
@@ -1342,13 +1384,22 @@ class ImagePreprocessor:
         channels = rgb.astype(np.int16)
         dominant = (channels[:, :, 1] >= channels[:, :, 0] + 10) & (channels[:, :, 1] >= channels[:, :, 2] + 10)
         mask[~dominant] = 0
+        raw_mask = mask.copy()
         mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), dtype=np.uint8))
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        parents = None
         result = []
         for contour in contours:
             x, y, w, h = cv2.boundingRect(contour)
             if w * h < 100:
                 continue
+            if cv2.contourArea(contour)/max(1,w*h) < .85:
+                if parents is None:
+                    edges = cv2.Canny(cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY),40,100)
+                    edges = cv2.morphologyEx(edges,cv2.MORPH_CLOSE,np.ones((3,3),dtype=np.uint8))
+                    parents,_ = cv2.findContours(edges,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
+                if self._green_component_has_media_evidence(contour,raw_mask,rgb,parents):
+                    continue
             x1, y1 = max(0, x - 2), max(0, y - 2)
             x2, y2 = min(image.width, x + w + 2), min(image.height, y + h + 2)
             result.append(Rectangle(x1, y1, x2 - x1, y2 - y1))

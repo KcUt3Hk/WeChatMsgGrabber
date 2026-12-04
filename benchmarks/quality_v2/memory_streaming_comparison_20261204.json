@@ -1,0 +1,90 @@
+{
+  "date": "2026-12-04",
+  "scope": "isolated_synthetic_no_ocr",
+  "baseline_commit": "512714a89032e0612df04dc9aff104ddc400eecd",
+  "baseline": {
+    "scope": "synthetic_session_recovery_four_format_export_no_ocr",
+    "records": 30000,
+    "samples": [
+      {
+        "records": 2000,
+        "rss_bytes": 39878656,
+        "python_live_bytes": 4917911
+      },
+      {
+        "records": 10000,
+        "rss_bytes": 65568768,
+        "python_live_bytes": 23804934
+      },
+      {
+        "records": 30000,
+        "rss_bytes": 125091840,
+        "python_live_bytes": 70000656
+      }
+    ],
+    "recovery_python_peak_bytes": 270396514,
+    "export_python_peak_bytes": 359694855,
+    "final_python_live_bytes": 77000975,
+    "final_rss_bytes": 586940416,
+    "sampled_peak_rss_bytes": 600555520,
+    "elapsed_seconds": 17.568,
+    "four_format_export_verified": true,
+    "source_sha256": {
+      "services/scan_session.py": "e3fa1e4a0e5571a8ddd8c441300d1a0f6a8112b74bafc5710d71eb1ce6dd2e13",
+      "services/storage_manager.py": "067b3a0b423822aa582e80cf4057ac1ff90be3246ef7b0725d8a023dd6d64187",
+      "services/message_codec.py": "dffc3e6fca71bdcb7fa69d99feceafba10d14864afeb5337f3eb1d27d59c4d8f"
+    },
+    "export_sha256": {
+      ".json": "cee03559c51d9a51486c487fde96289de73900fd550526493403764fb487853e",
+      ".csv": "ef4e8b278f4101f17677cc0d0b80c66debbbb5c49a27dbd2ff96069ccafdc31b",
+      ".txt": "b9a5a99de7a02a759d68f95144f482c899cbe4cc18ca2f3ced1a991093728e27",
+      ".md": "91f507525134aa8164b9558735acda5af35d37a152e7e3c72565e8bca857c443"
+    }
+  },
+  "after": {
+    "scope": "synthetic_session_recovery_four_format_export_no_ocr",
+    "records": 30000,
+    "samples": [
+      {
+        "records": 2000,
+        "rss_bytes": 33800192,
+        "python_live_bytes": 907963
+      },
+      {
+        "records": 10000,
+        "rss_bytes": 34455552,
+        "python_live_bytes": 880078
+      },
+      {
+        "records": 30000,
+        "rss_bytes": 34504704,
+        "python_live_bytes": 809915
+      }
+    ],
+    "recovery_python_peak_bytes": 844578,
+    "export_python_peak_bytes": 3678988,
+    "final_python_live_bytes": 811809,
+    "final_rss_bytes": 36339712,
+    "sampled_peak_rss_bytes": 36487168,
+    "elapsed_seconds": 29.76,
+    "four_format_export_verified": true,
+    "source_sha256": {
+      "services/scan_session.py": "19d846450aba9d0efcd7f4fb3066a4a72884ba557ee869240aa78c91e17c4db4",
+      "services/storage_manager.py": "adabaceba9aa3ca4a332cc163243db8d98204e235b02c2958c008983a2868e57",
+      "services/message_codec.py": "f3e8b72c8a926f8084298041513f62e67094306efb2ffab40a811fb44dd925c3",
+      "services/journal_messages.py": "b46de6460102127a025a7255fa44707c09735d6ac75f4d722a4f5b2b8b28beb4"
+    },
+    "export_sha256": {
+      ".json": "cee03559c51d9a51486c487fde96289de73900fd550526493403764fb487853e",
+      ".csv": "ef4e8b278f4101f17677cc0d0b80c66debbbb5c49a27dbd2ff96069ccafdc31b",
+      ".txt": "b9a5a99de7a02a759d68f95144f482c899cbe4cc18ca2f3ced1a991093728e27",
+      ".md": "91f507525134aa8164b9558735acda5af35d37a152e7e3c72565e8bca857c443"
+    }
+  },
+  "all_four_export_files_byte_equal": true,
+  "limitations": [
+    "No OCR models or native GUI are loaded.",
+    "Tracing affects timings; do not interpret elapsed times as scan throughput.",
+    "The ten-hour real OCR replay has separate memory acceptance criteria."
+  ]
+}

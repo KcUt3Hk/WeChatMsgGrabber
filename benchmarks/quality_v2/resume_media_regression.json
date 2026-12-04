@@ -1,0 +1,164 @@
+{
+  "kind": "known_dataset_and_recovery_regression",
+  "date": "2026-12-04",
+  "unit_tests": 341,
+  "known_holdout": {
+    "dataset_sha256": "dc180e2d09e225e5fc2cdc87b2952839cb204182bd0d2217f34fa20bdcd28d5e",
+    "privacy_mode": "protect-self",
+    "totals": {
+      "expected": 222,
+      "predicted": 222,
+      "matched": 222,
+      "type_correct": 222,
+      "text_as_media": 0,
+      "matched_characters": 1992,
+      "raw_characters": 2124,
+      "raw_errors": 208,
+      "parsed_errors": 208,
+      "characters": 1992,
+      "e2e_errors": 208,
+      "media_expected": 12,
+      "media_predicted": 12,
+      "media_correct": 12,
+      "quote_expected": 12,
+      "quote_correct": 12
+    },
+    "recall": 1.0,
+    "precision": 1.0,
+    "end_to_end_cer": 0.10441767068273092
+  },
+  "short_replay": {
+    "scope": "synthetic_capture_path_real_ocr",
+    "status": "passed",
+    "requested_seconds": 300.0,
+    "elapsed_seconds": 300.377,
+    "duration_met": true,
+    "frames": 322,
+    "durable_records": 674,
+    "pause_resume_checks": 6,
+    "checkpoint_reload_checks": 6,
+    "export_checks": 6,
+    "counts": {
+      "detected_messages": 1348,
+      "dedup_removed": 674,
+      "empty_ocr_frames": 0,
+      "privacy_regions": 906,
+      "privacy_filtered_regions": 90,
+      "verified_motion_frames": 0
+    },
+    "ocr_metrics": {
+      "latency_ms_avg": {
+        "process_image": 161.55603022975777,
+        "detect_regions": 340.6087819093503,
+        "ocr_engine": 159.41205206718155
+      },
+      "cache_stats": {
+        "ocr_cache": {
+          "hits": 247,
+          "misses": 655,
+          "evictions": 0,
+          "hit_rate": 0.2738359201773836,
+          "size": 138,
+          "capacity": 256
+        },
+        "full_image_cache": {
+          "hits": 0,
+          "misses": 0,
+          "evictions": 0,
+          "hit_rate": 0.0,
+          "size": 0,
+          "capacity": 16
+        },
+        "region_results_cache": {
+          "hits": 161,
+          "misses": 161,
+          "evictions": 0,
+          "hit_rate": 0.5,
+          "size": 41,
+          "capacity": 256
+        }
+      },
+      "counters": {
+        "process_image_calls": 655,
+        "process_image_time_ms_total": 105819.2,
+        "detect_regions_calls": 322,
+        "detect_regions_time_ms_total": 109676.028,
+        "ocr_engine_calls": 655,
+        "ocr_engine_time_ms_total": 104414.894,
+        "full_image_cache_hits": 0,
+        "full_image_cache_misses": 0,
+        "full_image_cache_evictions": 0,
+        "region_cache_hits": 161,
+        "region_cache_misses": 161,
+        "region_cache_evictions": 0,
+        "ocr_cache_hits": 247,
+        "ocr_cache_misses": 655,
+        "ocr_cache_evictions": 0
+      }
+    },
+    "runtime": {
+      "system": "Darwin",
+      "machine": "arm64",
+      "packages": {
+        "paddleocr": "3.3.1",
+        "paddlepaddle": "3.0.0",
+        "numpy": "1.26.4",
+        "Pillow": "12.1.1",
+        "opencv-contrib-python": "4.10.0.84"
+      },
+      "opencv_loaded_version": "4.10.0",
+      "source_sha256": {
+        "scripts/recognition_benchmark.py": "5a065a92f9f2430b1040eb8bbfa3c75532f0912893536ceca4c03bbcdc4a2ff2",
+        "services/ocr_processor.py": "97c6c59510f460076d95a18be9a80b70d7b6b2fdafe227b2498f3d917fc7ba4b",
+        "services/message_parser.py": "7f6ca1f4bb74737d49e7aefc2d38e1c6d2b0bc1f10b3e38435dcbf07b803d900",
+        "services/message_tracker.py": "dfe68472b386525ca25564313d0d7c3d5b5af6d29d9ae325a805d477a0bbce32",
+        "services/message_times.py": "cb8c438d9fab61c925714ca63dc88d1a9c080d92712f0ee5ef8b23118b73773c"
+      },
+      "protocol": "p2-capture-v1",
+      "python": "3.12.16",
+      "pipeline_source_sha256": {
+        "services/advanced_scroll_controller.py": "16ad71b7df5fb684de3d0a41e7fb45e0a9ff89929757d7946857c05dcd8dddf0",
+        "services/auto_scroll_controller.py": "c82572a3afe98044e031025b8f95afab2a139c6369b83ca24b29da188aa14f50",
+        "services/image_preprocessor.py": "04f5613565defdc7d9ec4d3327612930aa8e34c309e25516b43d83a3f74d92da",
+        "services/ocr_processor.py": "97c6c59510f460076d95a18be9a80b70d7b6b2fdafe227b2498f3d917fc7ba4b",
+        "services/message_parser.py": "7f6ca1f4bb74737d49e7aefc2d38e1c6d2b0bc1f10b3e38435dcbf07b803d900",
+        "services/message_tracker.py": "dfe68472b386525ca25564313d0d7c3d5b5af6d29d9ae325a805d477a0bbce32",
+        "services/frame_motion.py": "3e063b4cfa9d4c22d632d202f2b56ad6df58ea8832e72c32fe7cf8ac70b8ce11",
+        "services/scan_session.py": "e3fa1e4a0e5571a8ddd8c441300d1a0f6a8112b74bafc5710d71eb1ce6dd2e13",
+        "services/view_fingerprint.py": "4987f90dfb05352227d806c6722ff72ff844a7ba05fa87c19594c3f04fdcae6e",
+        "services/storage_manager.py": "067b3a0b423822aa582e80cf4057ac1ff90be3246ef7b0725d8a023dd6d64187",
+        "services/message_codec.py": "dffc3e6fca71bdcb7fa69d99feceafba10d14864afeb5337f3eb1d27d59c4d8f",
+        "services/image_validator.py": "1702864e4d172154adde70add535f0a4224165435e0a07d74c9e179954a9ed67",
+        "scripts/p2_scan_benchmark.py": "a15ae422d1b904f3fb5f1b14eaa00bdeecce40f9c0d2fb8eea38c76a62dadfd1"
+      }
+    }
+  },
+  "source_sha256": {
+    "cli/auto_wechat_scan.py": "bf93c6cdf7eb8da5bff3b66170f0e48bf4da04ffc4464e4974b5035a979e3c7c",
+    "controllers/main_controller.py": "1c85d505cc86b4808a4721474238b88460f88831755872ea580f96ea452b91ac",
+    "models/config.py": "71e507c4b15632aa81eaa47394e118754b43b39348f045d914209fd1f1803ded",
+    "models/data_models.py": "2a5be9289884d871844862ac043d2bb720e376368cd1d39aa6e24280b64764e5",
+    "scripts/live_wechat_acceptance.py": "87f74fabaf6a72355f1100c3f6bdbdf141d4b386931730f4444ec9b0322e8453",
+    "scripts/p2_scan_benchmark.py": "a15ae422d1b904f3fb5f1b14eaa00bdeecce40f9c0d2fb8eea38c76a62dadfd1",
+    "scripts/quality_benchmark.py": "94bd9cd2dd620c9804da241ed689f19967b0cfff1de8b1ae58d4767840072a79",
+    "services/advanced_scroll_controller.py": "16ad71b7df5fb684de3d0a41e7fb45e0a9ff89929757d7946857c05dcd8dddf0",
+    "services/auto_scroll_controller.py": "c82572a3afe98044e031025b8f95afab2a139c6369b83ca24b29da188aa14f50",
+    "services/capture_guard.py": "ae1ff515b223ea95259cdcba0c4c036d282d7fde5b41c2c39ce549692ab737d8",
+    "services/image_preprocessor.py": "04f5613565defdc7d9ec4d3327612930aa8e34c309e25516b43d83a3f74d92da",
+    "services/message_parser.py": "7f6ca1f4bb74737d49e7aefc2d38e1c6d2b0bc1f10b3e38435dcbf07b803d900",
+    "services/message_tracker.py": "dfe68472b386525ca25564313d0d7c3d5b5af6d29d9ae325a805d477a0bbce32",
+    "services/native_scroll.py": "73d50c8f1772ef0a8e146a60ec8ac03a1c022be848f6d179ff9c52465afdc6bd",
+    "services/ocr_layout.py": "b84324d935907f57d3e604f9bd9a929d949dc677483385eece46198930898252",
+    "services/ocr_processor.py": "97c6c59510f460076d95a18be9a80b70d7b6b2fdafe227b2498f3d917fc7ba4b",
+    "services/scan_session.py": "e3fa1e4a0e5571a8ddd8c441300d1a0f6a8112b74bafc5710d71eb1ce6dd2e13",
+    "services/storage_manager.py": "067b3a0b423822aa582e80cf4057ac1ff90be3246ef7b0725d8a023dd6d64187",
+    "services/view_fingerprint.py": "4987f90dfb05352227d806c6722ff72ff844a7ba05fa87c19594c3f04fdcae6e",
+    "ui/simple_gui.py": "25c9fc853ebe9efd3be1748a995128f10a49f3de3a0c5a39bb29e841d33ec9d4"
+  },
+  "limitations": [
+    "Known synthetic holdout is regression, not a new blind test.",
+    "Replay replaces native capture and scrolling.",
+    "Masked viewport verification does not change OCR caching or exported message classification.",
+    "Native and GUI acceptance require separate evidence."
+  ]
+}

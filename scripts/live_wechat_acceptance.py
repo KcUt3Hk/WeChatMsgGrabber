@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -45,22 +46,49 @@ def review_repeat_candidates(rows, frames):
             'unresolved_repeat_groups': len(repeats) - co_visible}
 
 
+def summarize_overlap(rows, frames):
+    from services.view_fingerprint import views_match
+    frames = sorted(frames, key=lambda f: f['frame'])
+    moving_links = same_view_links = 0
+    for a, b in zip(frames, frames[1:]):
+        old_ids = {r['dedup_key'] for r in a['tracker']['previous']}
+        linked = sum(r['dedup_key'] in old_ids for r in b['tracker']['previous'])
+        if views_match(a['view'], b['view']):
+            same_view_links += linked
+        elif b['counts'].get('verified_motion_frames', 0) > a['counts'].get('verified_motion_frames', 0):
+            moving_links += linked
+    return {'frames': len(frames), 'moving_linked_observations': moving_links,
+            'same_view_linked_observations': same_view_links,
+            **review_repeat_candidates(rows, frames)}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--pid', type=int, required=True)
     parser.add_argument('--chat-area', required=True)
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
-    from AppKit import NSRunningApplication, NSApplicationActivateIgnoringOtherApps
+    from AppKit import NSRunningApplication
+    from services.capture_guard import require_frontmost_wechat
+    from models.data_models import Rectangle
     import Quartz
     if dict(Quartz.CGSessionCopyCurrentDictionary() or {}).get('CGSSessionScreenIsLocked', False):
         raise RuntimeError('Screen is locked; manual unlock required')
     app = NSRunningApplication.runningApplicationWithProcessIdentifier_(args.pid)
     if not app or app.bundleIdentifier() not in {'com.tencent.xinWeChat', 'com.tencent.WeChat'}:
         raise RuntimeError('Selected PID is not WeChat')
+    area = Rectangle(*map(int, args.chat_area.split(',')))
     root = Path(args.output).resolve()
     root.mkdir(parents=True, exist_ok=True)
     os.chmod(root, 0o700)
+    guard_logger = logging.getLogger('services.capture_guard')
+    guard_handler = logging.FileHandler(root / 'window_guard.log')
+    os.chmod(root / 'window_guard.log', 0o600)
+    guard_handler.setFormatter(logging.Formatter('%(asctime)s %(message)s'))
+    guard_logger.addHandler(guard_handler)
+    old_guard_level, old_guard_propagate = guard_logger.level, guard_logger.propagate
+    guard_logger.setLevel(logging.DEBUG)
+    guard_logger.propagate = False
     output = root / 'scan'
     task_id = uuid4().hex
     checkpoint = output / '.sessions' / task_id / 'checkpoint.json'
@@ -110,10 +138,9 @@ def main():
         state()
 
     def launch(resume=False):
-        app.activateWithOptions_(NSApplicationActivateIgnoringOtherApps)
-        time.sleep(.5)
-        if not app.isActive():
-            raise RuntimeError('WeChat could not be activated')
+        visible = require_frontmost_wechat(area)
+        if visible['kCGWindowOwnerPID'] != args.pid:
+            raise RuntimeError('Visible WeChat PID differs from selected PID')
         command = [sys.executable, '-u', 'cli/auto_wechat_scan.py']
         if resume:
             command += ['--resume', str(checkpoint)]
@@ -172,21 +199,10 @@ def main():
         result['message_types'] = {kind: sum(r['message_type'] == kind for r in rows)
                                    for kind in sorted({r['message_type'] for r in rows})}
         result['checks']['all_committed_frames_observed'] = sorted(frames) == list(range(1, state()['frames'] + 1))
-        moving_links = same_view_links = 0
-        for before, after in zip(sorted(frames), sorted(frames)[1:]):
-            a, b = frames[before], frames[after]
-            old_ids = {r['dedup_key'] for r in a['tracker']['previous']}
-            linked = sum(r['dedup_key'] in old_ids for r in b['tracker']['previous'])
-            if a['view'] == b['view']:
-                same_view_links += linked
-            else:
-                moving_links += linked
-        result['overlap_evidence'] = {
-            'frames': len(frames), 'moving_linked_observations': moving_links,
-            'same_view_linked_observations': same_view_links,
-            **review_repeat_candidates(rows, frames.values())}
+        result['overlap_evidence'] = summarize_overlap(rows, frames.values())
         result['observed_repeat_review_pass'] = (
-            moving_links > 0 and result['checks']['all_committed_frames_observed']
+            result['overlap_evidence']['moving_linked_observations'] > 0
+            and result['checks']['all_committed_frames_observed']
             and result['overlap_evidence']['unresolved_repeat_groups'] == 0)
         result['phase'] = 'finished'
         result['functional_pass'] = bool(rows) and all(result['checks'].values())
@@ -209,8 +225,13 @@ def main():
         os.chmod(path, 0o600)
         log.close()
         trace.close()
+        guard_logger.removeHandler(guard_handler)
+        guard_handler.close()
+        guard_logger.setLevel(old_guard_level)
+        guard_logger.propagate = old_guard_propagate
     print(json.dumps(result, ensure_ascii=False), flush=True)
+    return 0 if result['functional_pass'] and result.get('observed_repeat_review_pass') else 1
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

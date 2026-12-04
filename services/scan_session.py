@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from services.atomic_io import atomic_text_writer, export_lock, sync_directory
 from services.message_codec import message_record, message_from_record
+from services.journal_messages import JournalMessages, DiskIdentityIndex
 
 
 class ResumeMismatch(RuntimeError):
@@ -34,7 +35,22 @@ class ScanSession:
         if self.state.get('version') != 1:
             raise ValueError('Unsupported scan checkpoint')
         self.stop_requested = False
-        self.messages = self._read_committed()
+        self.messages = JournalMessages(self.journal, self.state['committed_bytes'])
+        self.identities = DiskIdentityIndex(self.directory)
+        count = 0
+        def committed_keys():
+            nonlocal count
+            for message in self.messages:
+                count += 1
+                yield message.stable_key()
+        try:
+            self.identities.update(committed_keys())
+            if self.state.get('message_count', count) != count:
+                raise ValueError('Checkpoint message count differs from committed journal')
+        except BaseException:
+            self.identities.close()
+            raise
+        self.messages.count = count
 
     @classmethod
     def create(cls, output_dir, options, task_id=None):
@@ -53,19 +69,20 @@ class ScanSession:
         now = datetime.now().astimezone(zone).isoformat()
         state = {'version': 1, 'task_id': task_id, 'options': options,
                  'reference_time': now, 'status': 'starting', 'committed_bytes': 0,
-                 'frames': 0, 'tracker': None, 'view': None, 'counts': {}, 'last_command': None}
+                 'frames': 0, 'message_count': 0, 'tracker': None, 'view': None, 'counts': {}, 'last_command': None}
         write_json(directory / 'checkpoint.json', state)
         return cls(directory / 'checkpoint.json')
 
     def _read_committed(self):
-        offset = self.state['committed_bytes']
-        if offset < 0 or self.journal.stat().st_size < offset:
-            raise ValueError('Checkpoint journal is missing committed data')
-        with self.journal.open('rb') as f:
-            data = f.read(offset)
-        if data and not data.endswith(b'\n'):
-            raise ValueError('Checkpoint does not end at a record boundary')
-        return [message_from_record(json.loads(line)) for line in data.splitlines()]
+        return self.messages.snapshot()
+
+    def new_messages(self, messages):
+        local = set()
+        for message in messages:
+            key = message.stable_key()
+            if key not in local and key not in self.identities:
+                local.add(key)
+                yield message
 
     def lock(self):
         return export_lock(self.directory)
@@ -74,25 +91,30 @@ class ScanSession:
         write_json(self.path, self.state)
 
     def commit(self, messages, tracker, view, counts):
-        payload = ''.join(json.dumps(message_record(m, internal=True), ensure_ascii=False) + '\n'
-                          for m in messages).encode('utf-8')
+        keys = []
         # Discard only bytes not acknowledged by the previous checkpoint.
         with self.journal.open('r+b') as f:
             f.truncate(self.state['committed_bytes'])
             f.seek(0, 2)
-            f.write(payload)
+            for message in messages:
+                f.write((json.dumps(message_record(message, internal=True), ensure_ascii=False) + '\n').encode('utf-8'))
+                keys.append(message.stable_key())
             f.flush()
             os.fsync(f.fileno())
             offset = f.tell()
         candidate = dict(self.state, committed_bytes=offset, tracker=tracker,
-                         view=view, frames=self.state['frames'] + 1, counts=counts, status='running')
+                         view=view, frames=self.state['frames'] + 1,
+                         message_count=len(self.messages) + len(keys), counts=counts, status='running')
         write_json(self.path, candidate)
         self.state = candidate
-        self.messages.extend(messages)
+        self.messages.committed_bytes = offset
+        self.messages.count = candidate['message_count']
+        self.identities.update(keys)
 
     def validate_view(self, view):
         expected = self.state.get('view')
-        if expected is not None and expected != view:
+        from services.view_fingerprint import views_match
+        if expected is not None and not views_match(expected, view):
             self.state['status'] = 'needs_position'
             self.save()
             raise ResumeMismatch('聊天或视口与检查点不匹配；请恢复最后位置后再继续。已落盘消息保持不变。')

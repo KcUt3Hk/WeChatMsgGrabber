@@ -1,14 +1,14 @@
 # WeChatMsgGrabber 微信聊天记录获取助手
 
-当前版本：**3.1.0-beta.1，预发布测试版**。
+最近发布版本：**3.1.0-beta.1，预发布测试版**。本分支包含后续开发改进，尚未发布新版本。
 
 [![Python Tests](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml)
 
-[下载测试版及校验文件](https://github.com/KcUt3Hk/WeChatMsgGrabber/releases/tag/v3.1.0-beta.1)。GitHub Actions 已开启；已发布的原始提交已在 macOS 和 Linux 上分别通过 **185 项离线回归**、隐私扫描及发布快照构建，详见 [该提交的 CI 记录](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/runs/47100184435)。CI 不操作真实微信，也不替代完整识别质量或长跑验收。
+[下载测试版及校验文件](https://github.com/KcUt3Hk/WeChatMsgGrabber/releases/tag/v3.1.0-beta.1)。
 
 通过已登录的微信桌面窗口截图、滚动和本地 OCR，将可见聊天内容导出为结构化文件。支持 Tkinter 桌面界面及 CLI、跨帧消息跟踪、协作暂停和检查点恢复。
 
-本版本已完成离线回归和有限帧数的实际微信测试。完整识别准确率、媒体分类和长时间稳定性仍待验收；历史版本的长跑描述不作为当前版本保证。变更和验证范围见 [发布说明](RELEASE_NOTES.md) 与 [开发记录](docs/development_log.md)。
+当前为预发布测试版。OCR 可能漏字、错字或重复识别，图片、贴图和分享卡片分类也可能有误，导出后请检查重要内容。变更见 [发布说明](RELEASE_NOTES.md)。
 
 ## 安装
 
@@ -34,7 +34,9 @@ python -c "import tkinter, cv2; print(cv2.__version__)"
 python ui/simple_gui.py
 ```
 
-打开目标微信会话，设置窗口标题或聊天区域，先检查预览范围，再开始扫描。扫描期间保持目标会话和窗口位置稳定。绿色气泡保护默认开启，预览与扫描沿用同一保护设置。
+打开目标微信会话，设置窗口标题或聊天区域，先检查预览范围，再开始扫描。扫描期间保持目标会话在当前桌面前台、窗口位置稳定。macOS 预览与扫描使用微信窗口独立截图；扫描会检查实际可见窗口和区域边界，切换应用、遮挡或区域失效时停止。绿色气泡保护默认开启，预览与扫描沿用同一保护设置。
+
+预览允许微信与其他工具并排可见；开始扫描后需将输入焦点切回微信。仅看到微信窗口，不代表它已获得前台焦点。
 
 CLI 示例，仅扫描当前准备好的会话区域：
 
@@ -43,22 +45,26 @@ python cli/auto_wechat_scan.py --direction up --max-scrolls 6 \
   --max-scrolls-per-minute 20 --formats json,csv,txt,md --output output
 ```
 
-- **暂停/继续**：当前批次写盘后确认暂停，继续使用同一进程。
+- **暂停/继续**：当前批次写盘后确认暂停，继续使用同一进程。有充分的稳定文本和画面证据时，允许动态贴图继续播放；视口或文字变化、证据不足时仍停止恢复。
 - **停止**：等待当前批次收尾，保存检查点和最终导出。
+- **日志**：界面保留最近 2000 行，完整扫描日志继续写入输出目录。
 - **重启恢复**：在界面选择已有检查点，或运行下方命令；需保持原会话、区域和最后视口。无法匹配时停止并保留数据。
 
 ```bash
 python cli/auto_wechat_scan.py --resume output/.sessions/任务ID/checkpoint.json
 ```
 
-`--dry-run` 不写消息、媒体、检查点或诊断日志。使用 `--privacy-mode full-local` 会明确关闭绿色气泡保护；颜色保护仅覆盖命中的可见气泡，不能代替用户检查采集范围。
+`--dry-run` 不写消息、媒体、检查点或诊断日志。使用 `--privacy-mode full-local` 会明确关闭绿色气泡保护。默认保护在图片边框、内部颜色及形状证据充分时保留绿色图案；纯绿色卡片、裁切区域等不确定情况仍可能被遮挡，采集前请检查预览。
 
 ## 导出与数据
 
+- 普通短回复、Unicode 表情和讨论图片的文字按文本保留；媒体分类依赖明确占位符或视觉区域证据。
+- 多行正文按行保留；明确引用另存来源与原文，证据不足时保留可见内容。
 - 最终 JSON 是数组，实时文件为 JSONL；CSV 与 JSON 共用核心字段，另支持 TXT 和 Markdown。
 - `captured_at` 和兼容别名 `timestamp` 表示采集时间；`message_time` 表示可推断的界面消息时间，未知时为 null，同时记录来源和精度。
-- 通过位置、顺序、锚点及独立截图位移关联同一消息。缺少证据时保留观测；不同时间或位置的合法同文消息分开保存。
-- `.sessions/` 包含本地恢复数据。导出文件、媒体和日志可能包含聊天内容，应自行保管；发布快照不包含这些文件。
+- 通过位置、顺序、锚点及独立截图位移关联同一消息。恢复后结合相同位置的源像素保留消息身份，减少动画引起的跨进程重复。缺少证据时保留观测；不同时间或位置的合法同文消息分开保存。
+- 当前开发分支从已提交日志逐条读取历史，用可重建的 SQLite 缓存查询消息身份；恢复与完整导出按流处理，减少消息累积引起的内存增长。SQLite 仅为派生缓存，权威恢复数据仍是日志与检查点。
+- `.sessions/` 包含本地恢复数据。导出文件、媒体和日志可能包含聊天内容，应自行保管。
 
 合并既有导出：
 
@@ -77,16 +83,16 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests -m unit
 python scripts/privacy_scan.py --fail-on-warning
 ```
 
-离线测试不操作真实桌面，也不下载 OCR 模型。合成数据及评分说明见 [识别基准](benchmarks/p1_synthetic_v1/README.md)；使用标注文字的解析测试不等同于 OCR 准确率。完整开发依赖使用 `requirements-dev.txt`。
+离线测试不操作真实桌面，也不下载 OCR 模型。合成数据见 [P1 基准](benchmarks/p1_synthetic_v1/README.md)，完整生产识别路径的最新指标见 [独立合成基准 v2](benchmarks/quality_v2/README.md)，历史结果见 [P2 基准](benchmarks/p2_capture_v1/README.md)，两小时回放方法见 [验证协议](docs/p2_recognition_protocol.md)；使用标注文字的解析测试不等同于 OCR 准确率。完整开发依赖使用 `requirements-dev.txt`。
 
-## 发布范围
+当前开发分支在 macOS arm64 上完成 [十小时真实 OCR 合成回放](benchmarks/quality_v2/memory_10h_20261204.json)：实际 36014.935 秒、22366 帧、46592 条持久化记录，暂停/继续、同进程检查点重读及多格式核对各 519 次通过。末小时 RSS 中位数 663.66 MiB，预热后首小时为 889.16 MiB；全程采样峰值 1229.38 MiB，未超过预热峰值。数据、源码及预先固定的内存条件全部通过，方法见 [长期内存协议](docs/long_run_memory_protocol.md)。该结果只适用于本机负载，不代表所有场景都有固定内存上界。
 
-```bash
-python scripts/prepare_release.py
-```
+另以 30000 条合成消息隔离测量恢复及四格式导出，采样峰值 RSS 从 572.73 MiB 降至 34.80 MiB，四份导出逐字节相同；此项不加载 OCR，也不衡量扫描速度。显式转换历史为列表、切片或启用激进/跨文件内容去重仍有额外内存开销。
 
-发布工具按明确清单生成 `dist/github-release/` 和可重复构建的源码 ZIP，保留 `.github` 工作流、合成测试与文档。真实截图、实测报告、个人配置、日志、缓存、旧备份及 Git 历史均不进入快照；仅允许校验和匹配且无额外元数据的合成基准 PNG。
+本地与审查后的源码快照各通过 385 项离线回归；[开发分支 CI](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml?query=branch%3Acodex%2Fp2-native-reliability) 按提交运行。已知 72 帧保护模式回归保持 222 条匹配、媒体 12 / 12、文本误判媒体 0，正文字符错误率 10.44%；它不是新的盲测，也不代表真实聊天准确率。
 
-个人词条应放在本地私有清单，通过 `--denylist-file` 传入扫描或打包工具，不能写进公开代码。扫描结果不回显敏感原文。详细流程见 [发布流程](docs/release_process.md)。
+合成回放替代窗口截图与系统滚动，不覆盖原生窗口或 GUI。此前 [3 帧受限原生流程](benchmarks/quality_v2/native_acceptance_20261204.json) 验收对应流式会话/存储改动前的代码；当前改动仍需后续原生复验。GUI 原生截图兼容性、真实聊天整体识别质量与干净安装仍待验证。
+
+开发和打包流程见 [发布流程](docs/release_process.md)。
 
 项目沿用现有许可状态，本版本未新增通用开源许可证。第三方依赖适用各自的许可证。

@@ -1,0 +1,198 @@
+{
+  "protocol": "p2-capture-v1",
+  "status": "passed",
+  "scope": "synthetic_capture_path_real_ocr",
+  "started_at": "2026-12-03T23:30:37.065525+08:00",
+  "ended_at": "2026-12-03T23:35:37.424001+08:00",
+  "requested_seconds": 300.0,
+  "elapsed_seconds": 300.355,
+  "duration_met": true,
+  "dataset_sha256": "7fe7a1715441432e5905f72c97c48df3c518d87e97f592e0becd09c1ac7c05fd",
+  "privacy_mode": "protect-self",
+  "steps": 157,
+  "cold_cycles": 3,
+  "varied_text_frames": 157,
+  "frames": 314,
+  "durable_records": 658,
+  "initial_rss_bytes": 858750976,
+  "final_rss_bytes": 842547200,
+  "peak_rss_bytes": 1020559360,
+  "pause_resume_checks": 6,
+  "checkpoint_reload_checks": 6,
+  "export_checks": 6,
+  "latency_ms_median": 749.605,
+  "latency_ms_p95": 2482.84,
+  "counts": {
+    "detected_messages": 1316,
+    "dedup_removed": 658,
+    "empty_ocr_frames": 0,
+    "privacy_regions": 882,
+    "privacy_filtered_regions": 90,
+    "verified_motion_frames": 0
+  },
+  "ocr_metrics": {
+    "latency_ms_avg": {
+      "process_image": 172.174202,
+      "detect_regions": 368.190446,
+      "ocr_engine": 169.771422
+    },
+    "cache_stats": {
+      "ocr_cache": {
+        "hits": 235,
+        "misses": 647,
+        "evictions": 0,
+        "hit_rate": 0.26644,
+        "size": 133,
+        "capacity": 256
+      },
+      "full_image_cache": {
+        "hits": 0,
+        "misses": 0,
+        "evictions": 0,
+        "hit_rate": 0.0,
+        "size": 0,
+        "capacity": 16
+      },
+      "region_results_cache": {
+        "hits": 157,
+        "misses": 157,
+        "evictions": 0,
+        "hit_rate": 0.5,
+        "size": 37,
+        "capacity": 256
+      }
+    },
+    "counters": {
+      "process_image_calls": 647,
+      "process_image_time_ms_total": 111396.709,
+      "detect_regions_calls": 314,
+      "detect_regions_time_ms_total": 115611.8,
+      "ocr_engine_calls": 647,
+      "ocr_engine_time_ms_total": 109842.11,
+      "full_image_cache_hits": 0,
+      "full_image_cache_misses": 0,
+      "full_image_cache_evictions": 0,
+      "region_cache_hits": 157,
+      "region_cache_misses": 157,
+      "region_cache_evictions": 0,
+      "ocr_cache_hits": 235,
+      "ocr_cache_misses": 647,
+      "ocr_cache_evictions": 0
+    }
+  },
+  "runtime": {
+    "system": "Darwin",
+    "machine": "arm64",
+    "packages": {
+      "paddleocr": "3.3.1",
+      "paddlepaddle": "3.0.0",
+      "numpy": "1.26.4",
+      "Pillow": "12.1.1",
+      "opencv-contrib-python": "4.10.0.84"
+    },
+    "opencv_loaded_version": "4.10.0",
+    "source_sha256": {
+      "scripts/recognition_benchmark.py": "5a065a92f9f2430b1040eb8bbfa3c75532f0912893536ceca4c03bbcdc4a2ff2",
+      "services/ocr_processor.py": "97c6c59510f460076d95a18be9a80b70d7b6b2fdafe227b2498f3d917fc7ba4b",
+      "services/message_parser.py": "dcd3a7ce8020764af35c6581907c0a60180573febb8266c1b1e9c0e84bc49bb0",
+      "services/message_tracker.py": "dfe68472b386525ca25564313d0d7c3d5b5af6d29d9ae325a805d477a0bbce32",
+      "services/message_times.py": "cb8c438d9fab61c925714ca63dc88d1a9c080d92712f0ee5ef8b23118b73773c"
+    },
+    "protocol": "p2-capture-v1",
+    "python": "3.12.16",
+    "pipeline_source_sha256": {
+      "services/advanced_scroll_controller.py": "029ad8f5a34c8554c9ac46393fa39ea6534f36ae7aced4e713255278f6218f54",
+      "services/auto_scroll_controller.py": "dc29e7d1ca948ef2a8778faf4c64fccf35a8a6ca713d444c7fe822f565aa2c13",
+      "services/image_preprocessor.py": "de0adb903f9e7c59e5549ec5d13010204c97baab591c472269ba3e1ff693d963",
+      "services/ocr_processor.py": "97c6c59510f460076d95a18be9a80b70d7b6b2fdafe227b2498f3d917fc7ba4b",
+      "services/message_parser.py": "dcd3a7ce8020764af35c6581907c0a60180573febb8266c1b1e9c0e84bc49bb0",
+      "services/message_tracker.py": "dfe68472b386525ca25564313d0d7c3d5b5af6d29d9ae325a805d477a0bbce32",
+      "services/frame_motion.py": "3e063b4cfa9d4c22d632d202f2b56ad6df58ea8832e72c32fe7cf8ac70b8ce11",
+      "services/scan_session.py": "22e09a10cd4419cb754beebe084d19f1d32b256bdda3653538dc96c039703639",
+      "services/storage_manager.py": "067b3a0b423822aa582e80cf4057ac1ff90be3246ef7b0725d8a023dd6d64187",
+      "services/message_codec.py": "dffc3e6fca71bdcb7fa69d99feceafba10d14864afeb5337f3eb1d27d59c4d8f",
+      "services/image_validator.py": "1702864e4d172154adde70add535f0a4224165435e0a07d74c9e179954a9ed67",
+      "scripts/p2_scan_benchmark.py": "44cff1d339218839e60eb6d830808c0d2f2c13d826c366195e76d1b83f520867"
+    }
+  },
+  "samples": [
+    {
+      "ocr_engine_calls": 5,
+      "cold_cycles": 1,
+      "elapsed_seconds": 1.396,
+      "steps": 1,
+      "frames": 2,
+      "records": 4,
+      "rss_bytes": 956153856,
+      "region_cache_entries": 1,
+      "crop_cache_entries": 4
+    },
+    {
+      "ocr_engine_calls": 137,
+      "cold_cycles": 1,
+      "elapsed_seconds": 62.11,
+      "steps": 29,
+      "frames": 58,
+      "records": 116,
+      "rss_bytes": 809893888,
+      "region_cache_entries": 29,
+      "crop_cache_entries": 103
+    },
+    {
+      "ocr_engine_calls": 264,
+      "cold_cycles": 2,
+      "elapsed_seconds": 123.195,
+      "steps": 66,
+      "frames": 132,
+      "records": 274,
+      "rss_bytes": 831635456,
+      "region_cache_entries": 6,
+      "crop_cache_entries": 25
+    },
+    {
+      "ocr_engine_calls": 404,
+      "cold_cycles": 2,
+      "elapsed_seconds": 184.427,
+      "steps": 94,
+      "frames": 188,
+      "records": 394,
+      "rss_bytes": 845578240,
+      "region_cache_entries": 34,
+      "crop_cache_entries": 127
+    },
+    {
+      "ocr_engine_calls": 524,
+      "cold_cycles": 3,
+      "elapsed_seconds": 246.574,
+      "steps": 132,
+      "frames": 264,
+      "records": 548,
+      "rss_bytes": 1020559360,
+      "region_cache_entries": 12,
+      "crop_cache_entries": 49
+    }
+  ],
+  "limitations": [
+    "No native window capture or OS scrolling",
+    "Synthetic counter text and periodic cold caches supplement a finite corpus",
+    "Distinct replay scopes do not measure historical semantic duplicate rate",
+    "This run is five minutes; the earlier two-hour pass applies to its previous source version"
+  ],
+  "verified_source_sha256": {
+    "services/advanced_scroll_controller.py": "029ad8f5a34c8554c9ac46393fa39ea6534f36ae7aced4e713255278f6218f54",
+    "services/auto_scroll_controller.py": "dc29e7d1ca948ef2a8778faf4c64fccf35a8a6ca713d444c7fe822f565aa2c13",
+    "services/ocr_processor.py": "97c6c59510f460076d95a18be9a80b70d7b6b2fdafe227b2498f3d917fc7ba4b",
+    "services/ocr_layout.py": "b84324d935907f57d3e604f9bd9a929d949dc677483385eece46198930898252",
+    "services/image_preprocessor.py": "de0adb903f9e7c59e5549ec5d13010204c97baab591c472269ba3e1ff693d963",
+    "services/message_parser.py": "dcd3a7ce8020764af35c6581907c0a60180573febb8266c1b1e9c0e84bc49bb0",
+    "models/data_models.py": "2a5be9289884d871844862ac043d2bb720e376368cd1d39aa6e24280b64764e5",
+    "models/config.py": "71e507c4b15632aa81eaa47394e118754b43b39348f045d914209fd1f1803ded",
+    "controllers/main_controller.py": "0a41d860b9d3311c99595cf2e6253930ed649a372b22358afa2fee157f454074",
+    "services/scan_session.py": "22e09a10cd4419cb754beebe084d19f1d32b256bdda3653538dc96c039703639",
+    "services/storage_manager.py": "067b3a0b423822aa582e80cf4057ac1ff90be3246ef7b0725d8a023dd6d64187",
+    "services/message_tracker.py": "dfe68472b386525ca25564313d0d7c3d5b5af6d29d9ae325a805d477a0bbce32",
+    "scripts/quality_benchmark.py": "94bd9cd2dd620c9804da241ed689f19967b0cfff1de8b1ae58d4767840072a79",
+    "scripts/p2_scan_benchmark.py": "44cff1d339218839e60eb6d830808c0d2f2c13d826c366195e76d1b83f520867",
+    "scripts/quality_memory_probe.py": "6065fcd2d92864a67fb4ed0e13f286274f9bab014e0f9b14b78487c6b0798d94"
+  }
+}

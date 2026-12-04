@@ -3,7 +3,7 @@ Main controller orchestrating window automation, OCR, and message parsing.
 """
 import logging
 import time
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 from models.data_models import Message, MessageType
 from datetime import datetime
@@ -14,6 +14,7 @@ from services.auto_scroll_controller import AutoScrollController
 from services.advanced_scroll_controller import AdvancedScrollController
 from services.image_preprocessor import ImagePreprocessor
 from services.ocr_processor import OCRProcessor
+from services.ocr_layout import layout_on_source
 from services.message_parser import MessageParser
 from services.image_validator import ImageValidator
 from services.image_deduplicator import ImageDeduplicator
@@ -30,6 +31,8 @@ class MainController:
     def __init__(self):
         self.logger = logging.getLogger(__name__)
         self.scroll = AutoScrollController()
+        from services.capture_guard import require_frontmost_wechat
+        self.capture_guard = lambda: require_frontmost_wechat(self.scroll.get_chat_area_bounds())
         self.pre = ImagePreprocessor()
         self.ocr = OCRProcessor()
         self.parser = MessageParser()
@@ -103,7 +106,7 @@ class MainController:
                 self.logger.warning(f"整图OCR（原始优化）回退失败：{e}")
 
         # Parse text regions into messages
-        messages = self.parser.parse(text_regions)
+        messages = self.parser.parse(layout_on_source(text_regions,img),frame_width=img.width)
         if tracker is not None:
             tracker.assign(messages, self.ocr._get_image_hash(img), frame_size=img.size)
 
@@ -269,7 +272,7 @@ class MainController:
 
             # 解析文本区域为消息
             try:
-                new_messages = self.parser.parse(text_regions)
+                new_messages = self.parser.parse(layout_on_source(text_regions,screenshot),frame_width=screenshot.width)
             except Exception as e:
                 self.logger.error(f"消息解析失败：{e}")
                 new_messages = []
@@ -546,7 +549,7 @@ class MainController:
         session=None,
         save_media: bool = True,
         privacy_mode: str = 'protect-self',
-    ) -> List[Message]:
+    ) -> Sequence[Message]:
         """
         高级聊天历史扫描 - 使用渐进式滑动和智能终止检测
         
@@ -568,8 +571,8 @@ class MainController:
         """
         from typing import Optional, Callable
         
-        messages: List[Message] = list(session.messages) if session else []
-        seen_keys = {m.stable_key() for m in messages}
+        messages = session.messages if session else []
+        seen_keys = None if session else {m.stable_key() for m in messages}
         if session:
             self.parser.reference_time = datetime.fromisoformat(session.state['reference_time'])
 
@@ -579,6 +582,7 @@ class MainController:
         # 内部函数：处理并去重消息
         def _process_batch_messages(raw_messages: List[any]) -> List[Message]:
             new_unique: List[Message] = []
+            local_keys = set()
             for msg in raw_messages:
                 # 转换为标准消息格式并去重
                 if isinstance(msg, dict):
@@ -588,8 +592,11 @@ class MainController:
                     message_obj = msg
                 
                 key = message_obj.stable_key()
-                if key not in seen_keys:
-                    seen_keys.add(key)
+                known = key in session.identities if session else key in seen_keys
+                if key not in local_keys and not known:
+                    local_keys.add(key)
+                    if not session:
+                        seen_keys.add(key)
                     new_unique.append(message_obj)
             return new_unique
 
@@ -601,7 +608,8 @@ class MainController:
                 if session:
                     session.commit(new_msgs, state['tracker'], state['view'], state['counts'])
                 if new_msgs:
-                    messages.extend(new_msgs)
+                    if not session:
+                        messages.extend(new_msgs)
                     # 触发外部回调（如实时保存）
                     if on_batch_parsed:
                         try:

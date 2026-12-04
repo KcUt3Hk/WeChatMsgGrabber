@@ -1,0 +1,86 @@
+{
+  "before": {
+    "driver_sha256": "6065fcd2d92864a67fb4ed0e13f286274f9bab014e0f9b14b78487c6b0798d94",
+    "scope": "fixed_payload_fake_ocr_production_capture_and_persistence",
+    "frames": 3000,
+    "elapsed_seconds": 10.012,
+    "samples": [
+      {
+        "frames": 200,
+        "python_retained_bytes": 838533,
+        "python_peak_bytes": 1274994,
+        "retained_states": 200,
+        "retained_images": 3,
+        "canonical_messages": 1
+      },
+      {
+        "frames": 3000,
+        "python_retained_bytes": 10998609,
+        "python_peak_bytes": 11922882,
+        "retained_states": 3000,
+        "retained_images": 3,
+        "canonical_messages": 1
+      }
+    ],
+    "retained_growth_bytes": 10160076,
+    "final_statistics": {
+      "start_time": 1796311897.757821,
+      "end_time": 1796311907.768814,
+      "total_scrolls": 3000,
+      "total_messages": 3000,
+      "total_time": 10.010993,
+      "avg_messages_per_scroll": 1.0,
+      "scrolls_per_minute": 17980.233893,
+      "scroll_speed": 2,
+      "scroll_delay": 1.0
+    },
+    "canonical_journal_and_exports_verified": true,
+    "limitations": [
+      "Isolates Python frame metadata with one canonical message",
+      "Does not measure native OCR allocator growth or many-message index memory"
+    ]
+  },
+  "after": {
+    "driver_sha256": "6065fcd2d92864a67fb4ed0e13f286274f9bab014e0f9b14b78487c6b0798d94",
+    "scope": "fixed_payload_fake_ocr_production_capture_and_persistence",
+    "frames": 3000,
+    "elapsed_seconds": 10.775,
+    "samples": [
+      {
+        "frames": 200,
+        "python_retained_bytes": 249344,
+        "python_peak_bytes": 816099,
+        "retained_states": 32,
+        "retained_images": 3,
+        "canonical_messages": 1
+      },
+      {
+        "frames": 3000,
+        "python_retained_bytes": 277419,
+        "python_peak_bytes": 1608228,
+        "retained_states": 32,
+        "retained_images": 3,
+        "canonical_messages": 1
+      }
+    ],
+    "retained_growth_bytes": 28075,
+    "final_statistics": {
+      "start_time": 1796311897.794073,
+      "end_time": 1796311908.568196,
+      "total_scrolls": 3000,
+      "total_messages": 3000,
+      "total_time": 10.774123,
+      "avg_messages_per_scroll": 1.0,
+      "scrolls_per_minute": 16706.696292,
+      "history_count": 32,
+      "retained_images": 3,
+      "scroll_speed": 2,
+      "scroll_delay": 1.0
+    },
+    "canonical_journal_and_exports_verified": true,
+    "limitations": [
+      "Isolates Python frame metadata with one canonical message",
+      "Does not measure native OCR allocator growth or many-message index memory"
+    ]
+  }
+}

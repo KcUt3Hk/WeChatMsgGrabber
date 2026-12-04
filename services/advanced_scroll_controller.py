@@ -7,6 +7,7 @@ import random
 import logging
 import os
 import uuid
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 from services.atomic_io import atomic_image_save
@@ -24,6 +25,7 @@ from services.image_validator import ImageValidator
 from services.image_deduplicator import ImageDeduplicator
 from services.config_manager import ConfigManager
 from services.message_tracker import FrameMessageTracker
+from services.ocr_layout import layout_on_source
 
 
 class AdvancedScrollController(AutoScrollController):
@@ -76,6 +78,7 @@ class AdvancedScrollController(AutoScrollController):
         self._motion_image = None
         self.session = None
         self.capture_guard = None
+        self._validated_resume_capture = False
         self.save_media = True
         self.privacy_mode = 'protect-self'
         self._protected_regions = []
@@ -83,7 +86,11 @@ class AdvancedScrollController(AutoScrollController):
                        'privacy_regions': 0, 'privacy_filtered_regions': 0, 'verified_motion_frames': 0}
         
         # 滚动状态跟踪
-        self.scroll_history: List[Dict[str, Any]] = []
+        self.history_capacity = 32
+        self.scroll_history = deque(maxlen=self.history_capacity)
+        self._image_history = deque()
+        self._captured_frames = 0
+        self._observed_messages = 0
         self.current_position: Optional[Tuple[int, int]] = None
         self.start_time: Optional[float] = None
         
@@ -96,7 +103,8 @@ class AdvancedScrollController(AutoScrollController):
                          max_scrolls: int = 50,
                          target_content: Optional[str] = None,
                          stop_at_edges: bool = True,
-                         max_duration: Optional[float] = None) -> List[Dict[str, Any]]:
+                         max_duration: Optional[float] = None,
+                         retain_full_history: Optional[bool] = None) -> List[Dict[str, Any]]:
         """
         执行渐进式滚动操作
         
@@ -106,13 +114,23 @@ class AdvancedScrollController(AutoScrollController):
             target_content: 目标内容关键词，检测到则停止
             stop_at_edges: 是否在到达边缘时停止
             max_duration: 最大运行时长（秒），达到后触发超时告警并停止
+            retain_full_history: 是否保留完整返回历史；默认回调模式只保留最近32帧
             
         Returns:
             滚动过程中捕获的消息和状态信息列表
         """
-        results = []
-        self.scroll_history = []
+        # Streaming callers consume every frame in their callback. Retain only
+        # a bounded diagnostic tail. Legacy collectors without a callback keep
+        # the complete returned message history unless explicitly overridden.
+        if retain_full_history is None:
+            retain_full_history = self.on_state_captured is None
+        results = [] if retain_full_history else deque(maxlen=self.history_capacity)
+        self.scroll_history = deque(maxlen=self.history_capacity)
+        self._image_history.clear()
+        self._captured_frames = self._observed_messages = 0
+        self.end_time = None
         self._motion_image = None
+        self._validated_resume_capture = False
         if self.session and self.session.state.get('tracker'):
             self.message_tracker = FrameMessageTracker.restore(self.session.state['tracker'])
             self.counts.update(self.session.state.get('counts', {}))
@@ -144,7 +162,7 @@ class AdvancedScrollController(AutoScrollController):
             self.logger.error(f"OCR引擎初始化失败: {e}", exc_info=True)
             if self.session:
                 raise
-            return results
+            return list(results)
 
         # 定位初始位置
         self.logger.debug("DEBUG: Calling _locate_initial_position()")
@@ -152,13 +170,14 @@ class AdvancedScrollController(AutoScrollController):
             self.logger.error("无法定位初始滚动位置")
             if self.session:
                 raise RuntimeError("无法定位初始聊天区域")
-            return results
+            return list(results)
         self.logger.debug(f"DEBUG: Initial position located: {self.current_position}")
         
         if self.session:
             self.session.validate_view(self._current_view())
+            self._validated_resume_capture = self.session.state.get('view') is not None
             if not self.session.boundary(self._current_view):
-                return results
+                return list(results)
         scroll_count = self.session.state['frames'] if self.session else 0
         consecutive_no_change = 0
         
@@ -175,6 +194,7 @@ class AdvancedScrollController(AutoScrollController):
             
             # 记录当前状态
             current_state = self._capture_scroll_state(scroll_count)
+            results.append(current_state)
             
             if self.session and not self.session.boundary(self._current_view):
                 break
@@ -216,8 +236,6 @@ class AdvancedScrollController(AutoScrollController):
             except Exception:
                 pass
             
-            # 更新状态
-            results.append(current_state)
             
             # 检查内容变化
             if len(self.scroll_history) >= 2:
@@ -241,32 +259,7 @@ class AdvancedScrollController(AutoScrollController):
         # 停止看门狗
         self.stop_watchdog()
         self.end_time = time.time()
-        return results
-
-    def get_scroll_statistics(self) -> Dict[str, Any]:
-        """获取最近一次滚动的统计信息
-        
-        函数级注释：
-        - 返回包含开始时间、结束时间、累计滚动次数、每分钟滚动速率等统计数据的字典；
-        - 用于任务总结报告生成；
-        - 若尚未进行滚动或数据不全，返回空字典或部分数据。
-        """
-        if not self.start_time:
-            return {}
-        
-        end_t = self.end_time or time.time()
-        duration = max(0.001, end_t - self.start_time)
-        total_scrolls = len(self.scroll_history)
-        spm = (total_scrolls / duration) * 60 if duration > 0 else 0
-        
-        return {
-            "start_time": self.start_time,
-            "end_time": end_t,
-            "duration_seconds": duration,
-            "total_scrolls": total_scrolls,
-            "scrolls_per_minute": spm,
-            "history_count": len(self.scroll_history)
-        }
+        return list(results)
 
     def set_spm_range(self, spm_min: int, spm_max: int) -> None:
         """设置滚动速率的每分钟区间（min,max），委托给基础控制器。"""
@@ -425,12 +418,23 @@ class AdvancedScrollController(AutoScrollController):
                                             int(r.width * sx), int(r.height * sy)) for r in regions]
         return image
 
-    def _view_for_image(self, image):
+    def _view_for_image(self, image, regions=(), expected=None):
         from dataclasses import asdict
+        from services.view_fingerprint import masked_signature, media_signature
         bounds = self.get_chat_area_bounds()
-        return {'fingerprint': self.ocr._get_image_hash(image),
+        view = {'fingerprint': self.ocr._get_image_hash(image),
                 'bounds': asdict(bounds) if bounds else None,
                 'title': self.current_window.title if self.current_window else None}
+        if expected and expected.get('stable_media'):
+            signature = expected['stable_media']
+            if signature.get('version') != 1 or signature.get('size') != list(image.size):
+                raise RuntimeError('Invalid saved viewport signature')
+            stable = masked_signature(image, signature['boxes'])
+        else:
+            stable = media_signature(image, regions) if regions else None
+        if stable:
+            view['stable_media'] = stable
+        return view
 
     def _current_view(self):
         # Do not increment privacy counters for validation-only screenshots.
@@ -439,7 +443,8 @@ class AdvancedScrollController(AutoScrollController):
         self.counts['privacy_regions'] = count
         if image is None:
             raise RuntimeError('Cannot validate the chat viewport')
-        return self._view_for_image(image)
+        expected = self.session.state.get('view') if self.session else None
+        return self._view_for_image(image, expected=expected)
 
     def _capture_scroll_state(self, scroll_count: int) -> Dict[str, Any]:
         """捕获当前滚动状态"""
@@ -466,6 +471,9 @@ class AdvancedScrollController(AutoScrollController):
             "scroll_delay": self.scroll_delay
         }
         
+        text_regions = []
+        stationary = False
+        expected = confirmed_view = None
         # 提取当前可视内容
         if state["screenshot"]:
             try:
@@ -499,6 +507,7 @@ class AdvancedScrollController(AutoScrollController):
                     self.logger.debug("区域检测未发现文本，尝试整图 OCR")
                     text_regions = self.ocr.extract_text_regions(preprocessed)
 
+                text_regions = layout_on_source(text_regions,state["screenshot"])
                 ocr_region_count = len(text_regions)
                 if self._protected_regions:
                     def overlaps(region):
@@ -507,16 +516,24 @@ class AdvancedScrollController(AutoScrollController):
                                    and r.y < b.y + b.height and r.y + r.height > b.y
                                    for b in self._protected_regions)
                     text_regions = [r for r in text_regions if not overlaps(r)]
-                messages = self.parser.parse(text_regions, captured_at=captured_at)
+                messages = self.parser.parse(text_regions, captured_at=captured_at, frame_width=state["screenshot"].width)
                 from services.frame_motion import verified_vertical_shift
                 fingerprint = self.ocr._get_image_hash(state['screenshot'])
                 pixel_shift = None
                 if fingerprint != self.message_tracker.fingerprint:
                     pixel_shift = verified_vertical_shift(
                         self._motion_image, state['screenshot'], self.message_tracker.direction)
+                from services.view_fingerprint import region_pixel_fingerprints, views_match
+                expected = self.session.state.get('view') if self.session else None
+                confirmed_view = self._view_for_image(state['screenshot'], expected=expected) if expected else None
+                stationary = bool(self._validated_resume_capture and expected
+                                  and views_match(expected, confirmed_view))
                 fresh = self.message_tracker.assign(
                     messages, fingerprint, frame_size=state['screenshot'].size, pixel_shift=pixel_shift,
+                    stationary=stationary,
+                    region_fingerprints=region_pixel_fingerprints(state['screenshot'], messages),
                 )
+                self._validated_resume_capture = False
                 self._motion_image = state['screenshot']
                 self.counts['verified_motion_frames'] += int(pixel_shift is not None)
                 self.counts['detected_messages'] += len(messages)
@@ -544,7 +561,9 @@ class AdvancedScrollController(AutoScrollController):
                 state["message_count"] = 0
                 state["content_summary"] = ""
         
-        state['view'] = self._view_for_image(state['screenshot']) if state['screenshot'] else None
+        state['view'] = self._view_for_image(state['screenshot'], text_regions) if state['screenshot'] else None
+        if state['screenshot'] is not None and stationary and expected.get('stable_media'):
+            state['view'] = confirmed_view
         state['tracker'] = self.message_tracker.snapshot()
         state['counts'] = dict(self.counts)
         # 触发回调（如果存在）
@@ -557,6 +576,10 @@ class AdvancedScrollController(AutoScrollController):
                 self.logger.warning(f"状态捕获回调执行失败: {e}")
 
         self.scroll_history.append(state)
+        self._image_history.append(state)
+        self._captured_frames += 1
+        self._observed_messages += state.get('message_count',0)
+        self._prune_history_images(keep_last=3)
         return state
 
     def _execute_progressive_scroll(self, direction: str, scroll_count: int) -> bool:
@@ -591,7 +614,8 @@ class AdvancedScrollController(AutoScrollController):
             if self.capture_guard:
                 self.capture_guard()
             signed_amount = scroll_amount if direction.lower() == 'up' else -scroll_amount
-            scroll_pixels(signed_amount, self.current_position[0], self.current_position[1], pyautogui)
+            scroll_pixels(signed_amount, self.current_position[0], self.current_position[1],
+                          pyautogui, guard=self.capture_guard)
 
             self.logger.debug(f"第{scroll_count}次滚动: {direction} {scroll_amount}像素")
             
@@ -626,26 +650,10 @@ class AdvancedScrollController(AutoScrollController):
         self.logger.debug(f"心跳: 第{scroll_count}次滚动 | CPU={cpu_info} | MEM={mem_info}")
 
     def _prune_history_images(self, keep_last: int = 2) -> None:
-        """裁剪滚动历史中的截图，仅保留最近的若干次，释放旧截图以降低内存占用。
-
-        函数级注释：
-        - keep_last 指定需要保留的最近条目数（建议 2-3，用于相邻内容比较与容错）；
-        - 对更早的历史条目，将其 screenshot 字段置为 None，以提示 GC 释放图像内存；
-        - 该方法不会影响其他统计字段（如 message_count、content_summary）。
-        """
-        try:
-            if keep_last <= 0:
-                keep_last = 1
-            # 仅当历史长度超过保留数量时进行裁剪
-            if len(self.scroll_history) > keep_last:
-                cutoff = len(self.scroll_history) - keep_last
-                for i in range(cutoff):
-                    state = self.scroll_history[i]
-                    if state.get("screenshot") is not None:
-                        state["screenshot"] = None
-        except Exception as e:
-            # 内存裁剪属于增强策略，失败不影响主流程
-            self.logger.debug(f"历史截图裁剪异常：{e}")
+        """Release only newly expired images; never walk the full scan history."""
+        keep_last = max(1, keep_last)
+        while len(self._image_history) > keep_last:
+            self._image_history.popleft()['screenshot'] = None
 
     def _maybe_downscale_image(self, image: Optional[Image.Image], max_width: int = 1200) -> Optional[Image.Image]:
         """在不显著影响 OCR 的情况下，对截图进行可选降采样以减小内存占用。
@@ -801,29 +809,34 @@ class AdvancedScrollController(AutoScrollController):
 
     def get_scroll_statistics(self) -> Dict[str, Any]:
         """获取滚动统计信息"""
-        if not self.scroll_history:
+        if not self._captured_frames:
             return {}
-        
-        total_messages = sum(state.get("message_count", 0) for state in self.scroll_history)
+
+        total_messages = self._observed_messages
         end_ts = time.time()
         start_ts = self.start_time or end_ts
         total_time = max(0.0, end_ts - start_ts)
-        per_minute = (len(self.scroll_history) / (total_time / 60.0)) if total_time > 0 else 0.0
+        per_minute = (self._captured_frames / (total_time / 60.0)) if total_time > 0 else 0.0
         
         return {
             "start_time": start_ts,
             "end_time": end_ts,
-            "total_scrolls": len(self.scroll_history),
+            "total_scrolls": self._captured_frames,
             "total_messages": total_messages,
             "total_time": total_time,
-            "avg_messages_per_scroll": total_messages / len(self.scroll_history) if self.scroll_history else 0,
+            "avg_messages_per_scroll": total_messages / self._captured_frames if self._captured_frames else 0,
             "scrolls_per_minute": per_minute,
+            "history_count": len(self.scroll_history),
+            "retained_images": len(self._image_history),
             "scroll_speed": self.scroll_speed,
             "scroll_delay": self.scroll_delay
         }
 
     def reset_scroll_state(self):
         """重置滚动状态"""
-        self.scroll_history = []
+        self.scroll_history = deque(maxlen=self.history_capacity)
+        self._image_history.clear()
+        self._captured_frames = self._observed_messages = 0
+        self.end_time = None
         self.current_position = None
         self.start_time = None

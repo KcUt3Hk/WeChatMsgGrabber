@@ -946,6 +946,13 @@ class AutoScrollController:
         Returns:
             PIL Image of chat area, None if capture failed
         """
+        if sys.platform == 'darwin':
+            from services.capture_guard import capture_wechat_region
+            area = self.get_chat_area_bounds()
+            if area is None:
+                raise RuntimeError('请先选择当前微信窗口内的聊天区域。')
+            self.last_screenshot = capture_wechat_region(area)
+            return self.last_screenshot
         # 当提供聊天区域覆盖时，允许不依赖窗口API直接截图
         if not self._override_chat_area:
             # 窗口无效时尝试一次重定位/激活以提升鲁棒性

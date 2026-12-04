@@ -18,13 +18,15 @@ ROOT_FILES = {
 }
 SCRIPT_FILES = {
     'privacy_scan.py', 'prepare_release.py', 'release_manifest.py',
-    'recognition_benchmark.py', 'live_wechat_acceptance.py',
+    'recognition_benchmark.py', 'live_wechat_acceptance.py', 'p2_scan_benchmark.py', 'quality_benchmark.py', 'quality_memory_probe.py', 'long_run_memory_probe.py',
 }
 TREE_SUFFIXES = {
     'cli': {'.py'}, 'controllers': {'.py'}, 'models': {'.py'},
     'services': {'.py'}, 'ui': {'.py'}, 'tests': {'.py', '.md'}, 'docs': {'.md'},
     '.github/workflows': {'.yml', '.yaml'},
     'benchmarks/p1_synthetic_v1': {'.json', '.md', '.png'},
+    'benchmarks/p2_capture_v1': {'.json', '.md'},
+    'benchmarks/quality_v2': {'.json', '.md', '.png'},
 }
 REQUIRED = {'README.md', 'VERSION', 'requirements.txt', 'requirements-common.txt',
             'requirements-test.txt', 'constraints-py312.txt', 'pytest.ini', 'ui/simple_gui.py', 'cli/auto_wechat_scan.py',
@@ -66,9 +68,15 @@ def validate_images(source, paths):
     if not images:
         return
     from PIL import Image
-    dataset = Path(source) / 'benchmarks/p1_synthetic_v1'
-    manifest = json.loads((dataset / 'manifest.json').read_text())
-    allowed = {'benchmarks/p1_synthetic_v1/' + f['image']: f['sha256'] for f in manifest['frames']}
+    allowed = {}
+    for directory in ('benchmarks/p1_synthetic_v1', 'benchmarks/quality_v2'):
+        dataset = Path(source) / directory
+        if not (dataset / 'manifest.json').is_file():
+            continue
+        manifest = json.loads((dataset / 'manifest.json').read_text())
+        if directory.endswith('quality_v2') and (manifest.get('kind') != 'synthetic' or manifest.get('protocol') != 'quality-v2'):
+            raise ValueError('Only the frozen synthetic quality dataset is allowed')
+        allowed.update({directory+'/'+f['image']:f['sha256'] for f in manifest['frames']})
     for name in images:
         if name not in allowed or hashlib.sha256((Path(source) / name).read_bytes()).hexdigest() != allowed[name]:
             raise ValueError('Unexpected or modified benchmark image')

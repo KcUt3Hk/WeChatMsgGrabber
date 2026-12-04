@@ -119,3 +119,38 @@ def test_window_close_waits_for_worker_to_flush(gui):
     gui._on_close_window()
     gui.root.withdraw.assert_called_once()
     gui.root.destroy.assert_not_called()
+
+
+def test_macos_preview_uses_window_capture_without_desktop_fallback(gui, monkeypatch):
+    from services import capture_guard
+    from models.data_models import Rectangle
+    capture = Mock(side_effect=RuntimeError('not visible'))
+    monkeypatch.setattr(capture_guard, 'capture_wechat_region', capture)
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    with pytest.raises(RuntimeError, match='not visible'):
+        gui._capture_region_for_preview(20, 40, 80, 60)
+    capture.assert_called_once_with(Rectangle(20, 40, 80, 60), allow_background=True)
+
+
+@pytest.mark.parametrize('image_scale', [1, 2])
+def test_window_roi_uses_its_own_capture_scale(gui, monkeypatch, image_scale):
+    from PIL import Image
+    from models.data_models import Rectangle
+    from ui.simple_gui import SimpleWechatGUI
+
+    bounds = Rectangle(100, 100, 600, 500)
+    controller = Mock()
+    controller.locate_wechat_window.return_value = types.SimpleNamespace(position=bounds)
+    monkeypatch.setitem(sys.modules, 'services.auto_scroll_controller',
+                        types.SimpleNamespace(AutoScrollController=Mock(return_value=controller)))
+    gui._normalize_rect_to_logical = Mock(return_value=bounds)
+    gui._get_capture_scale_factors = Mock(return_value=(2, 2))
+    gui._get_logical_screen_size = Mock(return_value=(2000, 1200))
+    gui._capture_region_for_preview = Mock(return_value=Image.new(
+        'RGB', (600 * image_scale, 500 * image_scale), 'white'))
+    gui.preprocessor = types.SimpleNamespace(detect_chat_area_smart=Mock(return_value=Rectangle(
+        80 * image_scale, 60 * image_scale, 400 * image_scale, 300 * image_scale)))
+    gui._refine_chat_roi_excluding_headers = lambda image, roi: roi
+
+    assert SimpleWechatGUI._smart_detect_chat_area_from_wechat_window(gui) == (180, 160, 400, 300)
+    gui._get_capture_scale_factors.assert_not_called()

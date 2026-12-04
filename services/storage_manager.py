@@ -8,6 +8,7 @@ import logging
 import hashlib
 import os
 import shutil
+import tempfile
 from uuid import uuid4
 from dataclasses import asdict
 from datetime import datetime
@@ -18,6 +19,7 @@ from models.data_models import Message, MessageType
 from models.config import OutputConfig
 from services.message_codec import message_record, csv_record, CORE_FIELDS, read_records, repair_jsonl_tail
 from services.atomic_io import atomic_text_writer, export_lock, sync_directory
+from services.journal_messages import JournalMessages, MessageView
 import re
 
 
@@ -227,6 +229,48 @@ class StorageManager:
 
         return out
 
+    def _iter_output_messages(self, source, *, skip_empty=False, aggressive=False):
+        seen, secondary = set(), set()
+        for message in source:
+            if (self.config.exclude_system_messages and
+                    (message.message_type == MessageType.SYSTEM or (message.sender or '').strip() == '系统')):
+                continue
+            if self.config.exclude_time_only and self._is_time_only_content(message.content):
+                continue
+            if skip_empty and not message.content.strip():
+                continue
+            if aggressive:
+                key = message.stable_key()
+                content_key = (message.conversation_id, (message.sender or '').strip().lower(),
+                               (message.content or '').strip().lower())
+                if key in seen or content_key in secondary:
+                    continue
+                seen.add(key)
+                secondary.add(content_key)
+            yield message
+
+    def output_view(self, messages, *, skip_empty=False, aggressive=False):
+        """Lazy repeatable view; one-shot inputs go directly to save_messages_multiple."""
+        return MessageView(messages, lambda source: self._iter_output_messages(
+            source, skip_empty=skip_empty, aggressive=aggressive))
+
+    def _export_signature(self, messages, filename_prefix, formats):
+        # Preserve the v1 signature byte format so prepared old exports remain
+        # retryable after upgrading, without allocating keys/records/JSON copies.
+        digest = hashlib.sha256()
+        def put(value):
+            digest.update(value.encode('utf-8'))
+        def encoded(value):
+            return json.dumps(value, sort_keys=True, ensure_ascii=False)
+        put('[' + encoded(filename_prefix) + ', ' + encoded(formats) + ', ' + encoded(asdict(self.config)) + ', [')
+        for i, message in enumerate(messages):
+            put((', ' if i else '') + encoded(message.stable_key()))
+        put('], [')
+        for i, message in enumerate(messages):
+            put((', ' if i else '') + encoded(self._message_to_dict(message)))
+        put(']]')
+        return digest.hexdigest()
+
     @staticmethod
     def _file_digest(path: Path) -> str:
         digest = hashlib.sha256()
@@ -294,21 +338,38 @@ class StorageManager:
         if not formats or any(f not in {"json", "csv", "txt", "md"} for f in formats):
             raise ValueError("Unsupported output formats")
         self._generate_filename(filename_prefix, formats[0])  # Validate prefix before staging.
-        messages = self._apply_output_filters(messages)
-        signature_data = [filename_prefix, formats, asdict(self.config),
-                          [m.stable_key() for m in messages],
-                          [self._message_to_dict(m) for m in messages]]
-        signature = hashlib.sha256(json.dumps(signature_data, sort_keys=True,
-                                              ensure_ascii=False).encode("utf-8")).hexdigest()
         root = Path(self.config.directory)
-        with export_lock(root):
+        with export_lock(root), tempfile.TemporaryDirectory(prefix='.export-input-', dir=root) as temporary:
+            # Freeze even one-shot or mutable inputs once; every format consumes
+            # exactly this same filtered source and never a growing in-memory list.
+            source = Path(temporary) / 'messages.jsonl'
+            count = 0
+            with source.open('wb') as stream:
+                os.chmod(source, 0o600)
+                for message in self._iter_output_messages(messages):
+                    stream.write((json.dumps(message_record(message, internal=True), ensure_ascii=False) + '\n').encode('utf-8'))
+                    count += 1
+            messages = JournalMessages(source, source.stat().st_size, count)
+            signature = self._export_signature(messages, filename_prefix, formats)
             recovered = self._recover_exports()
             if signature in recovered:
                 return recovered[signature]
             if self.config.enable_deduplication:
-                messages = self._deduplicate(messages)
                 index = self._load_dedup_index()
-                messages = [m for m in messages if m.stable_key() not in index]
+                def without_existing(source_messages):
+                    seen, secondary = set(), set()
+                    for message in source_messages:
+                        key = message.stable_key()
+                        content_key = (message.conversation_id, (message.sender or '').strip().lower(),
+                                       (message.content or '').strip().lower())
+                        if key in seen or (self.config.aggressive_dedup and content_key in secondary):
+                            continue
+                        seen.add(key)
+                        if self.config.aggressive_dedup:
+                            secondary.add(content_key)
+                        if key not in index:
+                            yield message
+                messages = MessageView(messages, without_existing)
             staging = root / f".export-{uuid4().hex}"
             staging.mkdir(mode=0o700)
             try:
@@ -321,7 +382,7 @@ class StorageManager:
                                   "sha256": self._file_digest(stage_path)})
                 manifest = {"version": 1, "signature": signature, "files": files,
                             "deduplicate": bool(self.config.enable_deduplication),
-                            "keys": [m.stable_key() for m in messages]}
+                            "keys": [m.stable_key() for m in messages] if self.config.enable_deduplication else []}
                 with atomic_text_writer(staging / "manifest.json") as f:
                     json.dump(manifest, f, ensure_ascii=False)
                 sync_directory(root)
