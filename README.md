@@ -63,6 +63,7 @@ python cli/auto_wechat_scan.py --resume output/.sessions/任务ID/checkpoint.jso
 - 最终 JSON 是数组，实时文件为 JSONL；CSV 与 JSON 共用核心字段，另支持 TXT 和 Markdown。
 - `captured_at` 和兼容别名 `timestamp` 表示采集时间；`message_time` 表示可推断的界面消息时间，未知时为 null，同时记录来源和精度。
 - 通过位置、顺序、锚点及独立截图位移关联同一消息。恢复后结合相同位置的源像素保留消息身份，减少动画引起的跨进程重复。缺少证据时保留观测；不同时间或位置的合法同文消息分开保存。
+- 当前开发分支从已提交日志逐条读取历史，用可重建的 SQLite 缓存查询消息身份；恢复与完整导出按流处理，减少消息累积引起的内存增长。SQLite 仅为派生缓存，权威恢复数据仍是日志与检查点。
 - `.sessions/` 包含本地恢复数据。导出文件、媒体和日志可能包含聊天内容，应自行保管。
 
 合并既有导出：
@@ -84,9 +85,13 @@ python scripts/privacy_scan.py --fail-on-warning
 
 离线测试不操作真实桌面，也不下载 OCR 模型。合成数据见 [P1 基准](benchmarks/p1_synthetic_v1/README.md)，完整生产识别路径的最新指标见 [独立合成基准 v2](benchmarks/quality_v2/README.md)，历史结果见 [P2 基准](benchmarks/p2_capture_v1/README.md)，两小时回放方法见 [验证协议](docs/p2_recognition_protocol.md)；使用标注文字的解析测试不等同于 OCR 准确率。完整开发依赖使用 `requirements-dev.txt`。
 
-macOS arm64 上，当前扫描链路已完成 [2 小时真实 OCR 合成回放](benchmarks/quality_v2/stability_20261204.json)：4950 帧、10310 条持久化记录，暂停/继续、检查点重读和多格式核对各 117 次通过。回放用合成帧替代窗口截图与系统滚动。生产 CLI 另完成 [3 帧受限原生流程验收](benchmarks/quality_v2/native_acceptance_20261204.json)，覆盖暂停/继续、跨进程恢复、重复关联和多格式核对。GUI 真实 Tk 控制测试使用合成子进程，原生截图兼容性尚未验收通过；十小时长跑、真实聊天整体识别质量与干净安装仍待验证。
+当前开发分支在 macOS arm64 上完成 [十小时真实 OCR 合成回放](benchmarks/quality_v2/memory_10h_20261204.json)：实际 36014.935 秒、22366 帧、46592 条持久化记录，暂停/继续、同进程检查点重读及多格式核对各 519 次通过。末小时 RSS 中位数 663.66 MiB，预热后首小时为 889.16 MiB；全程采样峰值 1229.38 MiB，未超过预热峰值。数据、源码及预先固定的内存条件全部通过，方法见 [长期内存协议](docs/long_run_memory_protocol.md)。该结果只适用于本机负载，不代表所有场景都有固定内存上界。
 
-扫描链路和 GUI 选区修复提交的 [macOS/Linux CI](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/runs/47260619241) 各通过 354 项离线回归。两小时回放 RSS 从 821.08 MiB 增至 1027.34 MiB，采样峰值 1043.39 MiB，长期内存仍需优化。
+另以 30000 条合成消息隔离测量恢复及四格式导出，采样峰值 RSS 从 572.73 MiB 降至 34.80 MiB，四份导出逐字节相同；此项不加载 OCR，也不衡量扫描速度。显式转换历史为列表、切片或启用激进/跨文件内容去重仍有额外内存开销。
+
+本地与审查后的源码快照各通过 385 项离线回归；[开发分支 CI](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml?query=branch%3Acodex%2Fp2-native-reliability) 按提交运行。已知 72 帧保护模式回归保持 222 条匹配、媒体 12 / 12、文本误判媒体 0，正文字符错误率 10.44%；它不是新的盲测，也不代表真实聊天准确率。
+
+合成回放替代窗口截图与系统滚动，不覆盖原生窗口或 GUI。此前 [3 帧受限原生流程](benchmarks/quality_v2/native_acceptance_20261204.json) 验收对应流式会话/存储改动前的代码；当前改动仍需后续原生复验。GUI 原生截图兼容性、真实聊天整体识别质量与干净安装仍待验证。
 
 开发和打包流程见 [发布流程](docs/release_process.md)。
 

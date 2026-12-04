@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "file_count": 331,
-  "tree_sha256": "eb8fe140db538a1f97850437dff87eb626db5eb78b609db9b14d8ba685094632",
+  "file_count": 333,
+  "tree_sha256": "a6cc8f35da7c4bd473cadcbcab2b37f3c758afe3c4c528388ad97876a5bb7511",
   "files": [
     {
       "path": ".github/workflows/privacy-scan.yml",
@@ -20,8 +20,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 2240,
-      "sha256": "31e2f9fce383e666ae439c7404bbe3c4e5d1d0e835e3f5929b190fb7fbf02f7c"
+      "size": 2795,
+      "sha256": "32229897af63ec0c0c6f9dea726528acab63f10b62e019ffa1570445c375ac7e"
     },
     {
       "path": "NOTICE",
@@ -30,8 +30,8 @@
     },
     {
       "path": "README.md",
-      "size": 6651,
-      "sha256": "4850cad7e6d63cdbe84004f1d9203a4bc08d4642ca654b5e0d1f20fef55a6c42"
+      "size": 7658,
+      "sha256": "144e14f9d682979a59e0d31b5aa0f5d9f727b223d8ce43e988230bad4caa5345"
     },
     {
       "path": "RELEASE_NOTES.md",
@@ -390,8 +390,8 @@
     },
     {
       "path": "benchmarks/quality_v2/README.md",
-      "size": 9324,
-      "sha256": "9ee938f8f0bfba3ba1499342ea308cc00a3676b2b727cf7d4a39802efa8db66e"
+      "size": 12234,
+      "sha256": "6d44edcf9cba14c1991da1160f48d970af34893ec72f71ebf6f493d6769eca17"
     },
     {
       "path": "benchmarks/quality_v2/after_dev.json",
@@ -729,9 +729,19 @@
       "sha256": "ee46e51762e7648fdce5c8d40d775ce097b4590a08cfd9332da44edbf61dc27e"
     },
     {
+      "path": "benchmarks/quality_v2/memory_10h_20261204.json",
+      "size": 233184,
+      "sha256": "57b6f058eaee4c53b215e467dd704576eec4402dd8090d739c992fc279607920"
+    },
+    {
       "path": "benchmarks/quality_v2/memory_comparison.json",
       "size": 2615,
       "sha256": "720b2a1878dabec9cbb53bfead30486d07b587b802e20b99e457178f7ad9a290"
+    },
+    {
+      "path": "benchmarks/quality_v2/memory_quality_regression_20261204.json",
+      "size": 38998,
+      "sha256": "89d91786bc7d9e1fda6dbe246734641a3b9c57cefafca846a9c683dbb722378a"
     },
     {
       "path": "benchmarks/quality_v2/memory_streaming_comparison_20261204.json",
@@ -1245,13 +1255,13 @@
     },
     {
       "path": "docs/development_log.md",
-      "size": 64892,
-      "sha256": "f85407681f58aef0bd05124942a10444c3b08f81d467a193f9a59f3c65f28b8e"
+      "size": 71449,
+      "sha256": "1c32a542da028571b48a4d7fe9202a864c7cea165f090a2dae8e2f8206157610"
     },
     {
       "path": "docs/development_review_and_optimization_plan_20261203.md",
-      "size": 17821,
-      "sha256": "596a1a147e8b7af9f72ca97e01166cecf76a51948af7d2d6cf6f952998f13537"
+      "size": 19108,
+      "sha256": "b1272362e32e70bd2cafc7425ef7691117ecd80e9b129d52f18da74a30e41acc"
     },
     {
       "path": "docs/long_run_memory_protocol.md",
