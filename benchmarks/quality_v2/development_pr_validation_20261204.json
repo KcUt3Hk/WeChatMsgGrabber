@@ -1,0 +1,67 @@
+{
+  "date": "2026-12-04",
+  "scope": "development_pr_ci_and_gui_controls",
+  "pull_request": "https://github.com/KcUt3Hk/WeChatMsgGrabber/pull/8",
+  "ci": {
+    "sha": "7ce23f8956a7a5058c9dfe606c7a1ce26b87cee1",
+    "run": 47258575421,
+    "results": [
+      {
+        "platform": "offline-tests-ubuntu-latest",
+        "tests": 352,
+        "failures": 0,
+        "errors": 0
+      },
+      {
+        "platform": "offline-tests-macos-latest",
+        "tests": 352,
+        "failures": 0,
+        "errors": 0
+      }
+    ],
+    "run_url": "https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/runs/47258575421"
+  },
+  "gui_controls": {
+    "scope": "real_tk_event_loop_synthetic_session_worker_no_ocr_or_desktop",
+    "checks": {
+      "real_tk_widgets_created": true,
+      "tk_window_withdrawn": true,
+      "gui_child_is_distinct_pid": true,
+      "synthetic_worker_no_preview": true,
+      "gui_pause_acknowledged": true,
+      "pause_keeps_frames_and_stream": true,
+      "resume_same_child": true,
+      "gui_stop_graceful": true,
+      "no_tk_callback_errors": true,
+      "event_loop_responsive": true
+    },
+    "status": "passed",
+    "frames": 2,
+    "records": 2,
+    "callback_errors": [],
+    "event_loop_ticks": 27,
+    "worker_exit": 0
+  },
+  "gui_log": {
+    "scope": "real_tk_text_widget_synthetic_logs",
+    "input_lines": 5000,
+    "display_limit": 2000,
+    "display_lines": 2000,
+    "file_lines": 5000,
+    "latest_lines_preserved": true,
+    "complete_file_preserved": true,
+    "passed": true
+  },
+  "native_gui": {
+    "status": "blocked_in_agent_launch_context",
+    "frames": 0,
+    "parent_preview_available": true,
+    "child_screen_preflight": true,
+    "child_actual_window_image_available": false
+  },
+  "limitations": [
+    "GUI control acceptance uses a synthetic worker and a withdrawn real Tk window; it does not validate native WeChat capture or GUI visual layout.",
+    "The two-hour replay is running; no pass is claimed here.",
+    "Native GUI capture requires separate validation in the normal user launch context."
+  ]
+}

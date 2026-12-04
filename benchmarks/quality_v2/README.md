@@ -78,3 +78,5 @@ python scripts/quality_benchmark.py generate --font /path/to/cjk-font.ttc --data
 ```
 
 生成器拒绝覆盖已存在的 manifest。字体只记录文件名与摘要，不随项目分发。
+
+2026 年 12 月 4 日开发 PR 的 macOS/Linux CI 各通过 352 项回归，真实 Tk 合成控制流程与 5000 行日志显示验证通过，见 [开发 PR 验证摘要](development_pr_validation_20261204.json)。该 GUI 控制验证不读取桌面，不替代原生微信截图验收；当前代理启动上下文的 GUI 子进程实际截图失败，正常用户启动对照仍待完成。

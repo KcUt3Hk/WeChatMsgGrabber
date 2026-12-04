@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "file_count": 324,
-  "tree_sha256": "28ff769056a09b3b8f7aabf533c433b30980970779ab45c0f28e9c35636e258d",
+  "file_count": 325,
+  "tree_sha256": "0ef3615f97d70a12bb486f92cbc0b36787eec855a5431da5538fbcc0d6ea1ba0",
   "files": [
     {
       "path": ".github/workflows/privacy-scan.yml",
@@ -20,8 +20,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 1992,
-      "sha256": "a3a8f1048eb0c6e142d3d1144acb9590f5eda5fab094b011c7591fa29884e809"
+      "size": 2112,
+      "sha256": "245299158d33541eddfc6486e4b78241e634939bb0ea5b03106d47e23d5dce38"
     },
     {
       "path": "NOTICE",
@@ -30,8 +30,8 @@
     },
     {
       "path": "README.md",
-      "size": 6156,
-      "sha256": "24e7b633629197312152b89376bb5c2eb33a9b44decb72c0983ed17cb514c0de"
+      "size": 6319,
+      "sha256": "9b3b1225cf533737fc32dd8259a05b8afea595185880c928edccd50f458e5b79"
     },
     {
       "path": "RELEASE_NOTES.md",
@@ -390,8 +390,8 @@
     },
     {
       "path": "benchmarks/quality_v2/README.md",
-      "size": 7595,
-      "sha256": "49a87bd8dc9ba74928761ccc20b57ceab28477bf18da47728df0843e6cfd04d6"
+      "size": 7990,
+      "sha256": "d4bd3ef39a6351fb74875bf3efce0c67132bf83c097a7a6ffaf25c4cb7aa3c73"
     },
     {
       "path": "benchmarks/quality_v2/after_dev.json",
@@ -462,6 +462,11 @@
       "path": "benchmarks/quality_v2/dark-5-1.png",
       "size": 31745,
       "sha256": "ac8f0ff648c8de3b3e830a0b182c3464578896d8c98f1fc1f67debf20f5759ae"
+    },
+    {
+      "path": "benchmarks/quality_v2/development_pr_validation_20261204.json",
+      "size": 2063,
+      "sha256": "2141f73a1379af28a07f7b3b091f5d166736534325f329b2c4958ce713d32c0f"
     },
     {
       "path": "benchmarks/quality_v2/down-0-0.png",
@@ -1230,13 +1235,13 @@
     },
     {
       "path": "docs/development_log.md",
-      "size": 59395,
-      "sha256": "58d224d13f69a9848344f7749ebbee2913dd07bbdc5965e0ef6e53b20de6a1ba"
+      "size": 62483,
+      "sha256": "19e01ae305fe4121aa21e94f28147802c8208af6c735ba26ac9fc5fc5f7f3b6c"
     },
     {
       "path": "docs/development_review_and_optimization_plan_20261203.md",
-      "size": 17124,
-      "sha256": "0fae058b1d33256e8edff995672d7a6ae16df79eadda56367900adad75292554"
+      "size": 17487,
+      "sha256": "25a6b01037abe767c21341fb137e7a2d54fb8a0b38e36eb506ed42d19f258a9a"
     },
     {
       "path": "docs/optimization_plan.md",
@@ -1535,8 +1540,8 @@
     },
     {
       "path": "tests/test_p1_cli_gui.py",
-      "size": 5659,
-      "sha256": "9fbfdd2bd896b0e5a590dbbbf77a7e5c923dd708f1c5dae344ae7e2a50e6205e"
+      "size": 6963,
+      "sha256": "e273be4cb4d13514d5e268c094259289b4d7cfc880932c83ca2afc6f9504cfee"
     },
     {
       "path": "tests/test_p1_formats_times.py",
@@ -1615,8 +1620,8 @@
     },
     {
       "path": "ui/simple_gui.py",
-      "size": 83345,
-      "sha256": "25c9fc853ebe9efd3be1748a995128f10a49f3de3a0c5a39bb29e841d33ec9d4"
+      "size": 83886,
+      "sha256": "f5fd78858f0e807408acf9b8ad1eb29399e43145813de10e36452ca668c4662b"
     },
     {
       "path": "ui_config.example.json",

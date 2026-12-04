@@ -1,6 +1,6 @@
 # WeChatMsgGrabber 微信聊天记录获取助手
 
-当前版本：**3.1.0-beta.1，预发布测试版**。
+最近发布版本：**3.1.0-beta.1，预发布测试版**。本分支包含后续开发改进，尚未发布新的安装包。
 
 [![Python Tests](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml)
 
@@ -47,6 +47,7 @@ python cli/auto_wechat_scan.py --direction up --max-scrolls 6 \
 
 - **暂停/继续**：当前批次写盘后确认暂停，继续使用同一进程。有充分的稳定文本和画面证据时，允许动态贴图继续播放；视口或文字变化、证据不足时仍停止恢复。
 - **停止**：等待当前批次收尾，保存检查点和最终导出。
+- **日志**：界面保留最近 2000 行，完整扫描日志继续写入输出目录。
 - **重启恢复**：在界面选择已有检查点，或运行下方命令；需保持原会话、区域和最后视口。无法匹配时停止并保留数据。
 
 ```bash
