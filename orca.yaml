@@ -1,0 +1,47 @@
+# Orca 项目配置（团队共享）
+#
+# 本文件由 Orca 在创建 / 归档 worktree 时读取，详见
+# https://github.com/stablyai/orca/blob/main/docs/site/content/docs/model/orca-yaml.mdx
+#
+# 约定：
+# - 依赖装到本机共享 venv（$HOME/.venvs/<repo>），不往每个 worktree 塞一份，省磁盘；
+# - 只复制缺失的本地配置，不覆盖已有文件；
+# - 失败即停止（Orca 的 runner 本身是 set -e，这里再兜一层）。
+
+scripts:
+  setup: |
+    #!/bin/sh
+    set -eu
+
+    # 选一个可用的 Python 3.12+（macOS/Linux 通用）
+    PY=""
+    for candidate in python3.12 python3; do
+      p="$(command -v "$candidate" 2>/dev/null || true)"
+      [ -n "$p" ] || continue
+      if "$p" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; then
+        PY="$p"
+        break
+      fi
+    done
+    if [ -z "$PY" ]; then
+      echo "[setup] 需要 Python 3.12+，当前环境没有找到" >&2
+      exit 1
+    fi
+
+    VENV="$HOME/.venvs/wechatmsgg"
+    if [ ! -x "$VENV/bin/python" ]; then
+      "$PY" -m venv "$VENV"
+    fi
+    . "$VENV/bin/activate"
+
+    python -m pip install -q -r requirements.txt -c constraints-py312.txt
+    python -m pip check
+
+    [ -f config.json ] || cp config.example.json config.json
+    echo "[setup] wechatmsgg 环境就绪：$PWD"
+
+  archive: |
+    echo "[archive] 归档 $ORCA_WORKSPACE_NAME（共享 venv 不清除）"
+
+# 依赖装好再启动 agent，避免它跑到一半发现缺包
+setupAgentStartupPolicy: wait-for-setup
