@@ -25,6 +25,24 @@
 
 默认链路每个模型各发生 1 次源切换（AIStudio → ModelScope），总计 3 次；ModelScope 文件下载未见失败重试。BOS 未见源切换或失败重试。默认链路初始化 39.701 秒，含模型下载、初始化和字体缓存构建；OCR 完成总耗时 40.297 秒。BOS 初始化 10.755 秒，OCR 完成总耗时 11.210 秒。日志不含精确逐文件耗时或 BOS tar 的传输字节数，下表为落盘文件大小，不把它们冒充网络传输量。
 
+### 2026-12-06 后续验收：两来源核心文件对比
+
+对上一轮保留的两个隔离缓存进行只读检查。对三个模型各自的 `inference.json`、`inference.pdiparams`、`inference.yml` 计算 SHA-256；9 对文件大小及摘要均相同。此检查没有重新下载、清理缓存或运行 OCR。
+
+| 模型 | 文件 | 字节 | SHA-256（两个来源一致） |
+| --- | --- | ---: | --- |
+| PP-LCNet_x1_0_textline_ori | inference.json | 104399 | `b81929eeaff8e52db0fafb49c9fbfc5bc0572f81641fe0179cc52096323fb4d4` |
+| PP-LCNet_x1_0_textline_ori | inference.pdiparams | 6743918 | `0de2bcf996cf553e2b848dd7b1769dafffc6917b1ccdf55c1d8efe7909fbf743` |
+| PP-LCNet_x1_0_textline_ori | inference.yml | 735 | `8d5120d0e1a30a9df7ed46aa9119da3796ed066777089d1c1d705f132d5e90f9` |
+| PP-OCRv4_mobile_det | inference.json | 229777 | `05feef1acb00aa4cd7362b15f7f501fc4f99d7b1fa73c1c871e0c7b1504b0f5c` |
+| PP-OCRv4_mobile_det | inference.pdiparams | 4692937 | `54a85087b4d31fa3ea4e4aba100169a1ec3e3274cd3352b9068b3cfccbca7829` |
+| PP-OCRv4_mobile_det | inference.yml | 903 | `4f5bd0def48e20194d87d4c184a3ae3007a1299de7fed0ef763d3e7e873e77f6` |
+| PP-OCRv4_mobile_rec | inference.json | 217718 | `30f78ace76b2cce756abba97eb17f4c79e776d88ad68dd44a787a3db84b407a7` |
+| PP-OCRv4_mobile_rec | inference.pdiparams | 10766823 | `948b8d2ca6ad4bd7b64c0ee3fb838a06db87d4cf57137173ce409c995df21012` |
+| PP-OCRv4_mobile_rec | inference.yml | 53543 | `1207e8ba3d3dad6b99115f5ffc0d87ed77366d7a4b4b3f1709c005d` |
+
+复核可在两个保留缓存的 `official_models/<模型名>/` 下，对上述文件分别运行 `shasum -a 256`。此结果证明本次 BOS 与 ModelScope 下载的核心推理产物逐字节一致，不证明未来上游版本不变，也不判定识别网络的完整架构。
+
 ## OCR 验证
 
 | 链路 | 图片文字 | OCR 文本 | 置信度 | 进程退出码 |
