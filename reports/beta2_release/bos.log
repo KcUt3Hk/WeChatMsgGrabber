@@ -1,0 +1,26 @@
+{"event": "start", "source": "bos", "cache": "/tmp/msg-first-run-20261205/paddlex-bos", "home": "/tmp/msg-first-run-20261205/home", "image": "/tmp/msg-first-run-20261205/ocr_sample.png", "expected": "微信测试 2026 订单 12345"}
+/Users/pankkkk/Projects/_envs/main312/lib/python3.12/site-packages/paddle/utils/cpp_extension/extension_utils.py:711: UserWarning: No ccache found. Please be aware that recompiling all source files may be required. You can download and install ccache from: https://github.com/ccache/ccache/blob/master/doc/INSTALL.md
+  warnings.warn(warning_message)
+Creating model: ('PP-LCNet_x1_0_textline_ori', None)
+Using official model (PP-LCNet_x1_0_textline_ori), the model files will be automatically downloaded and saved in `/tmp/msg-first-run-20261205/paddlex-bos/official_models/PP-LCNet_x1_0_textline_ori`.
+Connecting to https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-LCNet_x1_0_textline_ori_infer.tar ...
+Downloading PP-LCNet_x1_0_textline_ori_infer.tar ...
+[                                                  ] 0.06%[==                                                ] 5.31%[==============                                    ] 28.44%[========================================          ] 81.43%[================================================= ] 99.49%[==================================================] 100.00%
+Extracting PP-LCNet_x1_0_textline_ori_infer.tar
+[                                                  ] 0.00%[==================================================] 100.00%
+Creating model: ('PP-OCRv4_mobile_det', None)
+Using official model (PP-OCRv4_mobile_det), the model files will be automatically downloaded and saved in `/tmp/msg-first-run-20261205/paddlex-bos/official_models/PP-OCRv4_mobile_det`.
+Connecting to https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv4_mobile_det_infer.tar ...
+Downloading PP-OCRv4_mobile_det_infer.tar ...
+[                                                  ] 0.08%[                                                  ] 0.41%[===                                               ] 7.55%[==========                                        ] 21.00%[====================================              ] 72.12%[==================================================] 100.00%
+Extracting PP-OCRv4_mobile_det_infer.tar
+[                                                  ] 0.00%[==================================================] 100.00%
+Creating model: ('PP-OCRv4_mobile_rec', None)
+Using official model (PP-OCRv4_mobile_rec), the model files will be automatically downloaded and saved in `/tmp/msg-first-run-20261205/paddlex-bos/official_models/PP-OCRv4_mobile_rec`.
+Connecting to https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv4_mobile_rec_infer.tar ...
+Downloading PP-OCRv4_mobile_rec_infer.tar ...
+[                                                  ] 0.04%[=                                                 ] 2.41%[====                                              ] 8.64%[==================                                ] 38.00%[========================                          ] 48.97%[================================================= ] 99.68%[==================================================] 100.00%
+Extracting PP-OCRv4_mobile_rec_infer.tar
+[                                                  ] 0.00%[==================================================] 100.00%
+{"event": "initialized", "ok": true, "seconds": 10.755, "kwargs": {"lang": "ch", "ocr_version": "PP-OCRv4", "use_doc_orientation_classify": false, "use_doc_unwarping": false, "use_textline_orientation": true}}
+{"event": "ocr", "text": "微信测试2026订单12345", "confidence": 0.9984933733940125, "seconds_total": 11.21}
