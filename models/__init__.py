@@ -1,1 +1,1 @@
-# Models package for WeChatMsgGraber
+# Models package for WeChatMsgGrabber

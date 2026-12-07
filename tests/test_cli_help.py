@@ -1,20 +1,22 @@
 """Published CLI entry points must render their help without errors."""
 
-import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from scripts.release_manifest import source_files
+
 
 pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = json.loads((ROOT / "RELEASE_MANIFEST.json").read_text(encoding="utf-8"))
+# Use the release input list instead of the checked-in manifest, so a newly
+# added cli/*.py is covered before the manifest is regenerated for a release.
 CLI_SCRIPTS = sorted(
-    entry["path"]
-    for entry in MANIFEST["files"]
-    if entry["path"].startswith("cli/") and entry["path"].endswith(".py")
+    path
+    for path in source_files(ROOT)
+    if path.startswith("cli/") and path.endswith(".py")
 )
 
 

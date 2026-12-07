@@ -1,1 +1,1 @@
-# Services package for WeChatMsgGraber
+# Services package for WeChatMsgGrabber

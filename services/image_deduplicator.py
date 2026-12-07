@@ -20,7 +20,7 @@ class ImageDeduplicator:
         
         Args:
             threshold: Hamming distance threshold for declaring a duplicate.
-                       Default is 5 (approx 95% similarity for 64-bit hash).
+                       Default is 5 (approx 92.2% similarity for 64-bit hash; Hamming distance <= 5).
                        Lower value means stricter matching.
         """
         self.logger = logging.getLogger(__name__)

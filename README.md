@@ -94,7 +94,7 @@ beta.2 的识别与存储链路在 macOS arm64 上完成 [十小时真实 OCR �
 
 另以 30000 条合成消息隔离测量恢复及四格式导出，采样峰值 RSS 从 572.73 MiB 降至 34.80 MiB，四份导出逐字节相同；此项不加载 OCR，也不衡量扫描速度。显式转换历史为列表、切片或启用激进/跨文件内容去重仍有额外内存开销。
 
-本地与审查后的源码快照各通过 385 项离线回归；[macOS/Linux CI](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml?query=branch%3Amain) 按提交运行。已知 72 帧保护模式回归保持 222 条匹配、媒体 12 / 12、文本误判媒体 0，正文字符错误率 10.44%；它不是新的盲测，也不代表真实聊天准确率。
+beta.2 审查快照通过 385 项离线回归；当前 `main` 为 390 项（新增 5 项发布 CLI `--help` 回归），[macOS/Linux CI](https://github.com/KcUt3Hk/WeChatMsgGrabber/actions/workflows/tests.yml?query=branch%3Amain) 按提交运行。已知 72 帧保护模式回归保持 222 条匹配、媒体 12 / 12、文本误判媒体 0，正文字符错误率 10.44%；它不是新的盲测，也不代表真实聊天准确率。
 
 [beta.2 验证](benchmarks/quality_v2/beta2_validation_20261205.json) 在新 Python 3.12 环境完成运行/测试依赖安装、依赖一致性检查、单一 OpenCV 检查、385 项离线回归、隐藏 GUI 启动及合成图片真实 OCR 冒烟。OCR 使用已有本地权重，首次模型下载仍需独立准备。
 

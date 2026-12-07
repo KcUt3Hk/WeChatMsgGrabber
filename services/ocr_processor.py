@@ -1,5 +1,5 @@
 """
-OCR processing module for WeChatMsgGraber.
+OCR processing module for WeChatMsgGrabber.
 Handles PaddleOCR integration and image text recognition.
 """
 import time

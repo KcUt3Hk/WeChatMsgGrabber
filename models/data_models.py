@@ -1,5 +1,5 @@
 """
-Core data models for WeChatMsgGraber.
+Core data models for WeChatMsgGrabber.
 """
 from dataclasses import dataclass, field
 from datetime import datetime

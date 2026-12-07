@@ -338,7 +338,7 @@ def parse_args() -> argparse.Namespace:
     返回:
         argparse.Namespace 对象，包含输入/输出/过滤/去重等设置。
     """
-    p = argparse.ArgumentParser(description="Merge exported WeChat messages across JSON files")
+    p = argparse.ArgumentParser(description="Merge exported WeChat messages across JSON/JSONL files")
     p.add_argument("--inputs", nargs="*", help="输入文件或目录（.json、.jsonl）；可重复传入多个路径")
     p.add_argument("--outdir", default=os.path.abspath("./outputs/merged_full"), help="输出目录（默认 ./outputs/merged_full）")
     p.add_argument("--formats", default="json,csv", help="导出格式列表（逗号分隔，仅支持 json,csv,md）")

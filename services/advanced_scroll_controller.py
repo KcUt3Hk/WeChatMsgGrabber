@@ -64,7 +64,7 @@ class AdvancedScrollController(AutoScrollController):
         # 初始化图像预处理器
         self.pre = ImagePreprocessor()
         
-        # 初始化图片去重器 (阈值5，约95%相似度)
+        # 初始化图片去重器 (汉明距离阈值 5，按位相同比例约 92.2%)
         self.deduplicator = ImageDeduplicator(threshold=5)
         
         # 初始化 OCR 和解析器（延迟加载，避免多实例开销）
