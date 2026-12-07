@@ -10,7 +10,6 @@ import os
 # 添加项目根目录到Python路径
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from controllers.main_controller import MainController
 from services.config_manager import ConfigManager
 from services.logging_manager import LoggingManager
 from services.storage_manager import StorageManager
@@ -80,6 +79,8 @@ def main():
     parser.add_argument('--metrics-rotate-count', type=int, help='指标文件轮转保留个数（例如 3 则保留 .1、.2、.3；<=0 表示不保留历史且禁用轮转；仅当 --metrics-max-size-mb>0 时生效）')
 
     args = parser.parse_args()
+    from controllers.main_controller import MainController
+
 
     # 加载应用配置并设置日志
     cfg_mgr = ConfigManager()

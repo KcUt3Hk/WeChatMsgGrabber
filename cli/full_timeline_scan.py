@@ -33,8 +33,6 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from controllers.main_controller import MainController
-from services.advanced_scroll_controller import AdvancedScrollController
 from services.storage_manager import StorageManager
 from services.message_tracker import FrameMessageTracker
 from models.config import OutputConfig
@@ -83,6 +81,9 @@ class FullTimelineScanner:
         - similarity_threshold: 内容相似度阈值，用于终止与重复页面检测
         - verbose: 是否启用详细日志
         """
+        from controllers.main_controller import MainController
+        from services.advanced_scroll_controller import AdvancedScrollController
+
         self.output_dir = output_dir
         self.realtime_tail_monitor = realtime_tail_monitor
         self.tail_poll_interval = tail_poll_interval

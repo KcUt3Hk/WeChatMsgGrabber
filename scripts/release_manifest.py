@@ -17,7 +17,7 @@ ROOT_FILES = {
     'pytest.ini', 'config.example.json', 'ui_config.example.json', '.gitignore',
 }
 SCRIPT_FILES = {
-    'privacy_scan.py', 'prepare_release.py', 'release_manifest.py',
+    'privacy_scan.py', 'prepare_release.py', 'release_manifest.py', 'first_run_model_smoke.py',
     'recognition_benchmark.py', 'live_wechat_acceptance.py', 'p2_scan_benchmark.py', 'quality_benchmark.py', 'quality_memory_probe.py', 'long_run_memory_probe.py',
 }
 TREE_SUFFIXES = {
@@ -44,6 +44,11 @@ def source_files(source):
         p = source / 'scripts' / name
         if p.exists() or p.is_symlink():
             selected.add(p)
+    probe = source / 'benchmarks' / 'dedup_capacity_probe.py'
+    if probe.parent.is_symlink():
+        raise ValueError('Symlinks are not allowed in release inputs')
+    if probe.exists() or probe.is_symlink():
+        selected.add(probe)
     for directory, suffixes in TREE_SUFFIXES.items():
         root = source / directory
         if root.is_symlink():

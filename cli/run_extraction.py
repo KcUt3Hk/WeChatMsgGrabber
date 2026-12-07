@@ -23,7 +23,6 @@ def _bootstrap_sys_path():
 
 _bootstrap_sys_path()
 
-from controllers.main_controller import MainController
 from services.config_manager import ConfigManager
 from services.logging_manager import LoggingManager
 from ui.progress import ProgressReporter
@@ -121,6 +120,8 @@ def main():
     parser.add_argument("--contains", help="filter by substring in content (case-insensitive)")
     parser.add_argument("--min-confidence", type=float, help="minimum confidence score threshold (0.0-1.0)")
     args = parser.parse_args()
+    from controllers.main_controller import MainController
+
 
     cfg_mgr = ConfigManager()
     app_cfg = cfg_mgr.get_config()

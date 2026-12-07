@@ -24,7 +24,7 @@ def cli_environment(monkeypatch, desktop_modules, tmp_path):
     controller = Mock()
     controller.scroll.get_window_height.return_value = 900
     controller.get_last_scroll_stats.return_value = {}
-    monkeypatch.setattr(cli, 'MainController', lambda: controller)
+    monkeypatch.setattr(desktop_modules[0], 'MainController', lambda: controller)
     return cli, controller
 
 

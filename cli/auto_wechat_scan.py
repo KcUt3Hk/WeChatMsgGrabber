@@ -21,7 +21,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from services.config_manager import ConfigManager
 from services.logging_manager import LoggingManager
-from controllers.main_controller import MainController
 from ui.progress import ProgressReporter
 from models.config import OutputConfig, OCRConfig
 
@@ -128,6 +127,8 @@ def main():
     from services.atomic_io import atomic_text_writer
 
     args = parse_cli_args()
+    from controllers.main_controller import MainController
+
     app_cfg = ConfigManager().get_config()
     resuming = bool(args.resume)
     if resuming:
