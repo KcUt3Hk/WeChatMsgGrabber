@@ -72,3 +72,14 @@
 1. 在基准 `f4062d2` 上，4 项 major **4/4 closed**，6 项 minor **5/6 closed、1/6 unverified**（Minor 2 本地文档流程已闭环，仅远端 GitHub Release `v3.1.0-beta.2` 的 `SHA256SUMS` 附件离线不可核验）。
 2. 发布清单内 5 个 `cli/*.py` 的 `--help` 退出码全为 `0`，全量离线单测 `390 passed`，隐私扫描通过，全仓 25 份文档共 54 条相对链接 **0 断链**。
 3. 未发现新 `blocker` 或 `major` 问题，仅 4 项 `minor`（`README.md:97` 单测数漂移、静态 `RELEASE_MANIFEST.json` 滞后/引用、代码内部注释残留 95% 与 `WeChatMsgGraber`、`merge_exports.py` 未知格式静默跳过）可于下次发版前顺手清理。
+
+---
+
+## 五、远端 Release 补充核验（2026-12-07，DSH）
+
+通过 GitHub Releases API 核对 `v3.1.0-beta.2`（`prerelease=true`，target `79ae9e2`），实测附件：
+
+- `WeChatMsgGrabber-3.1.0-beta.2-source.zip`，size 6,508,212，digest `sha256:5d9cdafeccafd725f5eb03256c5158d7465b77c812de92072ad7c0f0643410de`
+- `SHA256SUMS.txt`，size 107，digest `sha256:0db460b20297b0c17ab558f8f1f6761465e56253badee88cb00f9720ca4aa6da`
+
+ZIP 摘要与发布说明中的 `5d9cdafe…3410de` 及 2026-12-05 本地核对值一致；Release 页面同时链接 `v3.1.0-beta.1`。因此 Minor 2 的远端附件部分由 `unverified` 更新为 **closed**（校验文件名实际为 `SHA256SUMS.txt`，`docs/release_process.md` 已据此对齐）。
