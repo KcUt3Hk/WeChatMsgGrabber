@@ -1,0 +1,117 @@
+{
+  "scope": "synthetic_cli_aggressive_dedup_json_csv",
+  "date": "2026-12-05",
+  "machine": {
+    "system": "Darwin",
+    "machine": "arm64",
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "python": "3.12.16",
+    "psutil": "7.2.2"
+  },
+  "merge_source_sha256": "d4f8a4b587276c60e67506e881a60f68c35f1aba2bc428c2d9661e2d479fac6d",
+  "sampling_note": "Child RSS sampled every 10 ms; a brief peak between samples may be missed.",
+  "results": [
+    {
+      "input_count": 30000,
+      "categories": {
+        "unique": 18000,
+        "same_sender_same_content_duplicate": 6000,
+        "other_sender_same_content": 3000,
+        "long_unicode_emoji": 3000
+      },
+      "expected_count": 24000,
+      "input_bytes": 7944003,
+      "input_sha256": "f14758a52e7ef035d0e43950d7181a024b91a4d9bf0a27db3f73d32c4d450272",
+      "runs": [
+        {
+          "wall_seconds": 0.374,
+          "sampled_peak_rss_bytes": 117964800,
+          "sample_interval_seconds": 0.01,
+          "stdout": "[DONE] 合并导出完成。",
+          "output_count": 24000,
+          "json_parseable": true,
+          "csv_parseable": true,
+          "retained_expected_ids": true,
+          "output_bytes": {
+            "json": 7788002,
+            "csv": 5202048
+          },
+          "output_sha256": {
+            "json": "b85e42078933ea7e5b370ee5c675687c81266df29f2b0132bf65e021023790fe",
+            "csv": "4e0a6b972e2f55bfc9277812ec89234e714b8ac86522b804f6a9d508a823d857"
+          }
+        },
+        {
+          "wall_seconds": 0.39,
+          "sampled_peak_rss_bytes": 118833152,
+          "sample_interval_seconds": 0.01,
+          "stdout": "[DONE] 合并导出完成。",
+          "output_count": 24000,
+          "json_parseable": true,
+          "csv_parseable": true,
+          "retained_expected_ids": true,
+          "output_bytes": {
+            "json": 7788002,
+            "csv": 5202048
+          },
+          "output_sha256": {
+            "json": "b85e42078933ea7e5b370ee5c675687c81266df29f2b0132bf65e021023790fe",
+            "csv": "4e0a6b972e2f55bfc9277812ec89234e714b8ac86522b804f6a9d508a823d857"
+          }
+        }
+      ],
+      "repeat_output_sha256_equal": true
+    },
+    {
+      "input_count": 100000,
+      "categories": {
+        "unique": 60000,
+        "same_sender_same_content_duplicate": 20000,
+        "other_sender_same_content": 10000,
+        "long_unicode_emoji": 10000
+      },
+      "expected_count": 80000,
+      "input_bytes": 26480003,
+      "input_sha256": "1f1e810dfd21325583a42952a0dae58ea0eb1e7b80a004ac53bd545ee574db7a",
+      "runs": [
+        {
+          "wall_seconds": 1.151,
+          "sampled_peak_rss_bytes": 329973760,
+          "sample_interval_seconds": 0.01,
+          "stdout": "[DONE] 合并导出完成。",
+          "output_count": 80000,
+          "json_parseable": true,
+          "csv_parseable": true,
+          "retained_expected_ids": true,
+          "output_bytes": {
+            "json": 25960002,
+            "csv": 17340048
+          },
+          "output_sha256": {
+            "json": "e046b5c7672653c9a2d2186d0f501d9fbf6f56c10e0c132b69e5f88204ee66bf",
+            "csv": "f28e4dc7d616a4bb763709fcaefb36f8ea2d1701142874a42c95094ad3a43d49"
+          }
+        },
+        {
+          "wall_seconds": 1.154,
+          "sampled_peak_rss_bytes": 331546624,
+          "sample_interval_seconds": 0.01,
+          "stdout": "[DONE] 合并导出完成。",
+          "output_count": 80000,
+          "json_parseable": true,
+          "csv_parseable": true,
+          "retained_expected_ids": true,
+          "output_bytes": {
+            "json": 25960002,
+            "csv": 17340048
+          },
+          "output_sha256": {
+            "json": "e046b5c7672653c9a2d2186d0f501d9fbf6f56c10e0c132b69e5f88204ee66bf",
+            "csv": "f28e4dc7d616a4bb763709fcaefb36f8ea2d1701142874a42c95094ad3a43d49"
+          }
+        }
+      ],
+      "repeat_output_sha256_equal": true
+    }
+  ]
+}
