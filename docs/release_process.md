@@ -7,7 +7,8 @@
 3. 运行隐私扫描。可将个人词条保存在本地私有文件，用 `--denylist-file` 传入；不得将词条文件加入源码或发布快照。
 4. 运行 `python scripts/prepare_release.py`，人工核对 `dist/github-release/RELEASE_MANIFEST.json`。清单包含相对路径、文件大小和 SHA256，不包含本机路径或用户名。
 5. 仅上传经过审查的快照，使用不含个人姓名或实际邮箱的项目提交身份。不要直接上传工作区、备份或既有 Git 历史。
-6. 核对本地发布提交与 GitHub 远端 SHA，等待 GitHub Actions 的 macOS/Linux 回归完成，再创建标记为预发布的版本并上传源码 ZIP。
+6. 核对本地发布提交与 GitHub 远端 SHA，等待 GitHub Actions 的 macOS/Linux 回归完成。在 `dist/` 目录对 `WeChatMsgGrabber-<版本>-source.zip` 执行 `shasum -a 256 <ZIP 文件名> > SHA256SUMS`，再执行 `shasum -a 256 -c SHA256SUMS` 核验。
+7. 创建标记为预发布的版本，上传同一已审查快照的源码 ZIP 与 `SHA256SUMS`；下载两个附件后再次执行 `shasum -a 256 -c SHA256SUMS`，记录发布页、提交 SHA 与核验结果。`scripts/prepare_release.py` 只打印 ZIP 摘要，不自动生成或上传 `SHA256SUMS`。
 
 默认快照不包含个人配置、导出、恢复会话、日志、模型、缓存、旧代码备份、度量文件或历史界面截图。.github 工作流保留。PNG 仅允许来自合成基准清单，且文件摘要一致、无额外图像元数据。
 
