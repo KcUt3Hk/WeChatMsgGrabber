@@ -89,7 +89,7 @@ def main():
         * --aggressive-dedup 启用激进去重（基于 sender+content 的内容级去重）
     - 过滤器支持按发件人、时间范围、类型、内容包含、最小置信度等。
 """
-    parser = argparse.ArgumentParser(description="WeChatMsgGraber")
+    parser = argparse.ArgumentParser(description="WeChatMsgGrabber")
     parser.add_argument("--prefix", default="extraction", help="filename prefix for output")
     parser.add_argument("--retry", action="store_true", help="use retry mechanism")
     parser.add_argument("--attempts", type=int, default=3, help="max retry attempts")
