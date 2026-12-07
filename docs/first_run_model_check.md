@@ -4,7 +4,7 @@
 
 ## 从空隔离缓存复现
 
-以下命令在项目根目录执行。`REPO` 必须是当前检出的**绝对路径**；脚本拒绝非指定隔离目录。先确认这两个路径不存在或为空，不要清理已有用户数据。模型下载约需 23 MB 的落盘空间，另留临时下载和运行空间。
+以下命令在项目根目录执行。`REPO` 必须是当前检出的**绝对路径**；脚本拒绝非指定隔离目录。先确认这两个路径不存在或为空，不要清理已有用户数据。模型下载约需 23 MB 的落盘空间，另留临时下载和运行空间。命令中的 `python3` 需为 Python 3.12+，并已安装 `requirements.txt` 依赖。
 
 ```sh
 REPO="$(pwd -P)"
@@ -13,7 +13,7 @@ find /tmp/msg-first-run-20261205/paddlex /tmp/msg-first-run-20261205/home -minde
 du -sk "$HOME/.paddlex" "$HOME/.cache/paddle"
 export PADDLE_PDX_CACHE_HOME=/tmp/msg-first-run-20261205/paddlex
 export HOME=/tmp/msg-first-run-20261205/home
-/Users/pankkkk/Projects/_envs/main312/bin/python -u "$REPO/scripts/first_run_model_smoke.py" > /tmp/msg-first-run-20261205/huggingface.log 2>&1
+python3 -u "$REPO/scripts/first_run_model_smoke.py" > /tmp/msg-first-run-20261205/huggingface.log 2>&1
 echo "OCR exit=$?"
 find "$PADDLE_PDX_CACHE_HOME/official_models" -type f -print
 du -sk "$PADDLE_PDX_CACHE_HOME"
@@ -26,7 +26,7 @@ mkdir -p /tmp/msg-first-run-20261205/paddlex-bos
 find /tmp/msg-first-run-20261205/paddlex-bos -mindepth 1 -print
 export PADDLE_PDX_CACHE_HOME=/tmp/msg-first-run-20261205/paddlex-bos
 export PADDLE_PDX_MODEL_SOURCE=bos
-/Users/pankkkk/Projects/_envs/main312/bin/python -u "$REPO/scripts/first_run_model_smoke.py" > /tmp/msg-first-run-20261205/bos.log 2>&1
+python3 -u "$REPO/scripts/first_run_model_smoke.py" > /tmp/msg-first-run-20261205/bos.log 2>&1
 echo "OCR exit=$?"
 ```
 
