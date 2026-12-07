@@ -53,7 +53,7 @@ class SimpleWechatGUI:
 
     函数级注释：
     - 负责构建 Tkinter 界面、收集输入参数、拼接命令并以子进程运行 CLI；
-    - 提供预览聊天区域（调用 scripts/capture_rect_preview.py）以辅助坐标校准；
+    - 提供聊天区域预览以辅助坐标校准；
     - 在日志文本区实时显示子进程输出（stdout/stderr）。
     """
 

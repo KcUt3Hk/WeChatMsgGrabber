@@ -74,7 +74,7 @@ def main():
     # 指标采集输出
     parser.add_argument('--metrics-file', help='心跳指标写入文件（CSV/JSON）')
     parser.add_argument('--metrics-format', choices=['csv','json'], default='csv', help='指标写入格式（默认 csv）')
-    parser.add_argument('--cpu-threshold', type=float, help='CPU 使用率阈值（超过则告警，单位：%）')
+    parser.add_argument('--cpu-threshold', type=float, help='CPU 使用率阈值（超过则告警，单位：%%）')
     parser.add_argument('--mem-threshold', type=float, help='内存使用阈值（超过则告警，单位：MB）')
     parser.add_argument('--metrics-max-size-mb', type=float, help='指标文件最大大小（MB），需与 --metrics-rotate-count 配合；当 >0 时达到后进行轮转，<=0 时禁用轮转')
     parser.add_argument('--metrics-rotate-count', type=int, help='指标文件轮转保留个数（例如 3 则保留 .1、.2、.3；<=0 表示不保留历史且禁用轮转；仅当 --metrics-max-size-mb>0 时生效）')
