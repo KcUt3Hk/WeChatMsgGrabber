@@ -1,0 +1,184 @@
+{"event": "start", "source": "huggingface", "cache": "/tmp/msg-first-run-20261205/paddlex", "home": "/tmp/msg-first-run-20261205/home", "image": "/tmp/msg-first-run-20261205/ocr_sample.png", "expected": "微信测试 2026 订单 12345"}
+/Users/pankkkk/Projects/_envs/main312/lib/python3.12/site-packages/paddle/utils/cpp_extension/extension_utils.py:711: UserWarning: No ccache found. Please be aware that recompiling all source files may be required. You can download and install ccache from: https://github.com/ccache/ccache/blob/master/doc/INSTALL.md
+  warnings.warn(warning_message)
+2026-12-05 23:18:10,905 WARNING Matplotlib is building the font cache; this may take a moment.
+Creating model: ('PP-LCNet_x1_0_textline_ori', None)
+Using official model (PP-LCNet_x1_0_textline_ori), the model files will be automatically downloaded and saved in `/tmp/msg-first-run-20261205/paddlex/official_models/PP-LCNet_x1_0_textline_ori`.
+<Response [404]>
+Encountering exception when download model from aistudio: 
+repo not found, will try to download from other model sources: `modelscope`.
+Using official model (PP-LCNet_x1_0_textline_ori), the model files will be automatically downloaded and saved in `/tmp/msg-first-run-20261205/paddlex/official_models/PP-LCNet_x1_0_textline_ori`.
+Downloading Model from https://www.modelscope.cn to directory: /var/folders/ln/5y73q7612xz_mxpy52v5rfkc0000gp/T/tmpk4nprp6b/temp_dir
+2026-12-05 23:18:27,097 - modelscope - INFO - Got 6 files, start to download ...
+Processing 6 items:   0%|          | 0.00/6.00 [00:00<?, ?it/s]
+Downloading [README.md]:   0%|          | 0.00/3.47k [00:00<?, ?B/s][A
+
+Downloading [config.json]:   0%|          | 0.00/2.43k [00:00<?, ?B/s][A[A
+
+
+Downloading [configuration.json]:   0%|          | 0.00/71.0 [00:00<?, ?B/s][A[A[A
+
+
+
+Downloading [inference.json]:   0%|          | 0.00/102k [00:00<?, ?B/s][A[A[A[A
+
+
+
+
+Downloading [inference.pdiparams]:   0%|          | 0.00/6.43M [00:00<?, ?B/s][A[A[A[A[A
+
+
+
+
+
+Downloading [inference.yml]:   0%|          | 0.00/735 [00:00<?, ?B/s][A[A[A[A[A[A
+
+
+
+
+
+Downloading [inference.yml]: 100%|██████████| 735/735 [00:00<00:00, 1.05kB/s][A[A[A[A[A[A
+
+
+Downloading [configuration.json]: 100%|██████████| 71.0/71.0 [00:00<00:00, 100B/s][A[A[A
+Downloading [README.md]: 100%|██████████| 3.47k/3.47k [00:00<00:00, 4.94kB/s][ADownloading [inference.yml]: 100%|██████████| 735/735 [00:00<00:00, 1.04kB/s]
+Downloading [configuration.json]: 100%|██████████| 71.0/71.0 [00:00<00:00, 99.0B/s]
+Downloading [README.md]: 100%|██████████| 3.47k/3.47k [00:00<00:00, 4.89kB/s]
+Processing 6 items:  17%|█▋        | 1.00/6.00 [00:00<00:03, 1.36it/s]
+
+Downloading [config.json]: 100%|██████████| 2.43k/2.43k [00:00<00:00, 2.84kB/s][A[ADownloading [config.json]: 100%|██████████| 2.43k/2.43k [00:00<00:00, 2.83kB/s]
+Processing 6 items:  67%|██████▋   | 4.00/6.00 [00:00<00:00, 5.52it/s]
+
+
+
+
+Downloading [inference.pdiparams]:  16%|█▌        | 1.00M/6.43M [00:00<00:05, 1.11MB/s][A[A[A[A[A
+
+
+
+Downloading [inference.json]: 100%|██████████| 102k/102k [00:00<00:00, 110kB/s][A[A[A[ADownloading [inference.json]: 100%|██████████| 102k/102k [00:00<00:00, 110kB/s]
+
+
+
+
+
+Downloading [inference.pdiparams]:  62%|██████▏   | 4.00M/6.43M [00:01<00:00, 4.84MB/s][A[A[A[A[A
+
+
+
+
+Downloading [inference.pdiparams]: 100%|██████████| 6.43M/6.43M [00:01<00:00, 5.61MB/s][A[A[A[A[ADownloading [inference.pdiparams]: 100%|██████████| 6.43M/6.43M [00:01<00:00, 4.60MB/s]
+Processing 6 items: 100%|██████████| 6.00/6.00 [00:01<00:00, 4.31it/s]Processing 6 items: 100%|██████████| 6.00/6.00 [00:01<00:00, 4.03it/s]
+2026-12-05 23:18:28,614 - modelscope - INFO - Download model 'PaddlePaddle/PP-LCNet_x1_0_textline_ori' successfully.
+Creating model: ('PP-OCRv4_mobile_det', None)
+Using official model (PP-OCRv4_mobile_det), the model files will be automatically downloaded and saved in `/tmp/msg-first-run-20261205/paddlex/official_models/PP-OCRv4_mobile_det`.
+<Response [404]>
+Encountering exception when download model from aistudio: 
+repo not found, will try to download from other model sources: `modelscope`.
+Using official model (PP-OCRv4_mobile_det), the model files will be automatically downloaded and saved in `/tmp/msg-first-run-20261205/paddlex/official_models/PP-OCRv4_mobile_det`.
+Downloading Model from https://www.modelscope.cn to directory: /var/folders/ln/5y73q7612xz_mxpy52v5rfkc0000gp/T/tmpr6325vgx/temp_dir
+2026-12-05 23:18:31,448 - modelscope - INFO - Got 5 files, start to download ...
+Processing 5 items:   0%|          | 0.00/5.00 [00:00<?, ?it/s]
+Downloading [README.md]:   0%|          | 0.00/12.1k [00:00<?, ?B/s][A
+
+Downloading [config.json]:   0%|          | 0.00/2.80k [00:00<?, ?B/s][A[A
+
+
+Downloading [inference.json]:   0%|          | 0.00/224k [00:00<?, ?B/s][A[A[A
+
+
+
+Downloading [inference.pdiparams]:   0%|          | 0.00/4.48M [00:00<?, ?B/s][A[A[A[A
+
+
+
+
+Downloading [inference.yml]:   0%|          | 0.00/903 [00:00<?, ?B/s][A[A[A[A[A
+Downloading [README.md]: 100%|██████████| 12.1k/12.1k [00:00<00:00, 33.0kB/s][ADownloading [README.md]: 100%|██████████| 12.1k/12.1k [00:00<00:00, 32.9kB/s]
+Processing 5 items:  20%|██        | 1.00/5.00 [00:00<00:01, 2.58it/s]
+
+Downloading [config.json]: 100%|██████████| 2.80k/2.80k [00:00<00:00, 6.91kB/s][A[ADownloading [config.json]: 100%|██████████| 2.80k/2.80k [00:00<00:00, 6.89kB/s]
+
+
+
+
+Downloading [inference.pdiparams]:  22%|██▏       | 1.00M/4.48M [00:00<00:01, 2.08MB/s][A[A[A[A
+
+
+
+
+Downloading [inference.yml]: 100%|██████████| 903/903 [00:00<00:00, 1.67kB/s][A[A[A[A[ADownloading [inference.yml]: 100%|██████████| 903/903 [00:00<00:00, 1.67kB/s]
+Processing 5 items:  60%|██████    | 3.00/5.00 [00:00<00:00, 6.19it/s]
+
+
+
+Downloading [inference.pdiparams]:  89%|████████▉ | 4.00M/4.48M [00:00<00:00, 8.16MB/s][A[A[A[ADownloading [inference.pdiparams]: 100%|██████████| 4.48M/4.48M [00:00<00:00, 7.16MB/s]
+Processing 5 items:  80%|████████  | 4.00/5.00 [00:00<00:00, 6.90it/s]
+
+
+Downloading [inference.json]: 100%|██████████| 224k/224k [00:02<00:00, 94.7kB/s][A[A[ADownloading [inference.json]: 100%|██████████| 224k/224k [00:02<00:00, 94.7kB/s]
+Processing 5 items: 100%|██████████| 5.00/5.00 [00:02<00:00, 1.47it/s]Processing 5 items: 100%|██████████| 5.00/5.00 [00:02<00:00, 2.05it/s]
+2026-12-05 23:18:33,885 - modelscope - INFO - Download model 'PaddlePaddle/PP-OCRv4_mobile_det' successfully.
+Creating model: ('PP-OCRv4_mobile_rec', None)
+Using official model (PP-OCRv4_mobile_rec), the model files will be automatically downloaded and saved in `/tmp/msg-first-run-20261205/paddlex/official_models/PP-OCRv4_mobile_rec`.
+<Response [404]>
+Encountering exception when download model from aistudio: 
+repo not found, will try to download from other model sources: `modelscope`.
+Using official model (PP-OCRv4_mobile_rec), the model files will be automatically downloaded and saved in `/tmp/msg-first-run-20261205/paddlex/official_models/PP-OCRv4_mobile_rec`.
+Downloading Model from https://www.modelscope.cn to directory: /var/folders/ln/5y73q7612xz_mxpy52v5rfkc0000gp/T/tmpdlxz62nx/temp_dir
+2026-12-05 23:18:38,105 - modelscope - INFO - Got 5 files, start to download ...
+Processing 5 items:   0%|          | 0.00/5.00 [00:00<?, ?it/s]
+Downloading [README.md]:   0%|          | 0.00/7.61k [00:00<?, ?B/s][A
+
+Downloading [config.json]:   0%|          | 0.00/125k [00:00<?, ?B/s][A[A
+
+
+Downloading [inference.json]:   0%|          | 0.00/213k [00:00<?, ?B/s][A[A[A
+
+
+
+Downloading [inference.pdiparams]:   0%|          | 0.00/10.3M [00:00<?, ?B/s][A[A[A[A
+
+
+
+
+Downloading [inference.yml]:   0%|          | 0.00/52.3k [00:00<?, ?B/s][A[A[A[A[A
+Downloading [README.md]: 100%|██████████| 7.61k/7.61k [00:00<00:00, 8.47kB/s][ADownloading [README.md]: 100%|██████████| 7.61k/7.61k [00:00<00:00, 8.46kB/s]
+Processing 5 items:  20%|██        | 1.00/5.00 [00:00<00:03, 1.08it/s]
+
+
+
+Downloading [inference.pdiparams]:  10%|▉         | 1.00M/10.3M [00:01<00:09, 1.05MB/s][A[A[A[A
+
+
+
+Downloading [inference.pdiparams]:  39%|███▉      | 4.00M/10.3M [00:01<00:01, 4.67MB/s][A[A[A[A
+
+Downloading [config.json]: 100%|██████████| 125k/125k [00:01<00:00, 107kB/s][A[ADownloading [config.json]: 100%|██████████| 125k/125k [00:01<00:00, 103kB/s]
+
+
+
+
+Downloading [inference.pdiparams]:  58%|█████▊    | 6.00M/10.3M [00:01<00:00, 6.91MB/s][A[A[A[AProcessing 5 items:  40%|████      | 2.00/5.00 [00:01<00:01, 1.74it/s]
+
+
+
+
+Downloading [inference.yml]: 100%|██████████| 52.3k/52.3k [00:01<00:00, 42.3kB/s][A[A[A[A[ADownloading [inference.yml]: 100%|██████████| 52.3k/52.3k [00:01<00:00, 42.3kB/s]
+
+
+
+
+Downloading [inference.pdiparams]:  78%|███████▊  | 8.00M/10.3M [00:01<00:00, 7.59MB/s][A[A[A[A
+
+
+
+Downloading [inference.pdiparams]: 100%|██████████| 10.3M/10.3M [00:01<00:00, 9.08MB/s][A[A[A[ADownloading [inference.pdiparams]: 100%|██████████| 10.3M/10.3M [00:01<00:00, 6.49MB/s]
+Processing 5 items:  80%|████████  | 4.00/5.00 [00:01<00:00, 2.89it/s]
+
+
+Downloading [inference.json]: 100%|██████████| 213k/213k [00:03<00:00, 66.6kB/s][A[A[ADownloading [inference.json]: 100%|██████████| 213k/213k [00:03<00:00, 66.6kB/s]
+Processing 5 items: 100%|██████████| 5.00/5.00 [00:03<00:00, 1.36it/s]Processing 5 items: 100%|██████████| 5.00/5.00 [00:03<00:00, 1.52it/s]
+2026-12-05 23:18:41,385 - modelscope - INFO - Download model 'PaddlePaddle/PP-OCRv4_mobile_rec' successfully.
+{"event": "initialized", "ok": true, "seconds": 39.701, "kwargs": {"lang": "ch", "ocr_version": "PP-OCRv4", "use_doc_orientation_classify": false, "use_doc_unwarping": false, "use_textline_orientation": true}}
+{"event": "ocr", "text": "微信测试2026订单12345", "confidence": 0.9984933733940125, "seconds_total": 40.297}
