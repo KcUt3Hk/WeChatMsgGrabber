@@ -42,15 +42,17 @@ python ui/simple_gui.py
 
 CLI 示例，仅扫描当前准备好的会话区域：
 
+当前推荐的 CLI 入口为 `cli/auto_wechat_scan.py`（扫描）与 `cli/merge_exports.py`（合并）；`cli/run_advanced_scan.py` 等其他扫描脚本属于旧版入口。
+
 ```bash
 python cli/auto_wechat_scan.py --direction up --max-scrolls 6 \
   --max-scrolls-per-minute 20 --formats json,csv,txt,md --output output
 ```
 
-- **暂停/继续**：当前批次写盘后确认暂停，继续使用同一进程。有充分的稳定文本和画面证据时，允许动态贴图继续播放；视口或文字变化、证据不足时仍停止恢复。
+- **暂停/继续**：当前批次写盘后确认暂停，继续使用同一进程；暂停满 30 分钟会自动停止并收尾。有充分的稳定文本和画面证据时，允许动态贴图继续播放；视口或文字变化、证据不足时仍停止恢复。
 - **停止**：等待当前批次收尾，保存检查点和最终导出。
-- **日志**：界面保留最近 2000 行，完整扫描日志继续写入输出目录。
-- **重启恢复**：在界面选择已有检查点，或运行下方命令；需保持原会话、区域和最后视口。无法匹配时停止并保留数据。
+- **日志**：GUI 界面保留最近 2000 行，完整扫描日志写入 GUI 输出目录；直接运行扫描 CLI 时，文件日志位于 `./logs/extractor.log`，不在 `--output` 目录。
+- **重启恢复**：在界面选择已有检查点，或运行下方命令；需保持原会话、区域和最后视口。CLI 的 `--resume` 只能搭配 `--verbose`，路径须以空格传入，不能写作 `--resume=路径`；已完成任务拒绝恢复。无法匹配时停止并保留数据。
 
 ```bash
 python cli/auto_wechat_scan.py --resume output/.sessions/任务ID/checkpoint.json
@@ -62,7 +64,7 @@ python cli/auto_wechat_scan.py --resume output/.sessions/任务ID/checkpoint.jso
 
 - 普通短回复、Unicode 表情和讨论图片的文字按文本保留；媒体分类依赖明确占位符或视觉区域证据。
 - 多行正文按行保留；明确引用另存来源与原文，证据不足时保留可见内容。
-- 最终 JSON 是数组，实时文件为 JSONL；CSV 与 JSON 共用核心字段，另支持 TXT 和 Markdown。
+- 最终 JSON 是数组，实时文件为 JSONL；CSV 与 JSON 共用核心字段，另支持 TXT 和 Markdown。`auto_wechat_scan.py` 与 GUI 默认 `exclude_fields=["confidence_score", "raw_ocr_text"]`，导出 17 个核心字段；如需保留这两项，在 `config.json` 的 `output.exclude_fields` 显式设为 `[]`。
 - `captured_at` 和兼容别名 `timestamp` 表示采集时间；`message_time` 表示可推断的界面消息时间，未知时为 null，同时记录来源和精度。
 - 通过位置、顺序、锚点及独立截图位移关联同一消息。恢复后结合相同位置的源像素保留消息身份，减少动画引起的跨进程重复。缺少证据时保留观测；不同时间或位置的合法同文消息分开保存。
 - 会话从已提交日志逐条读取历史，用可重建的 SQLite 缓存查询消息身份；恢复与完整导出按流处理，减少消息累积引起的内存增长。SQLite 仅为派生缓存，权威恢复数据仍是日志与检查点。
@@ -76,6 +78,7 @@ python cli/merge_exports.py --inputs output/batch-a.json output/batch-b.jsonl \
 ```
 
 默认不做全局内容合并。显式使用 `--aggressive-dedup` 可能移除合法重复消息。
+上例显式指定输出到 `output/merged`；若省略 `--outdir`，合并器默认写入 `./outputs/merged_full`（复数 `outputs/`），与扫描默认的 `./output`（单数 `output/`）不同。合并器的 `--formats` 仅支持 `json,csv,md`，不支持 `txt`。
 
 ## 开发与验证
 
