@@ -332,6 +332,16 @@ def save_csv(messages: List[Dict], out_path: str) -> None:
             writer.writerow(csv_record({key: row.get(key) for key in fieldnames}))
 
 
+def _parse_formats(value: str) -> set[str]:
+    formats = {part.strip().lower() for part in value.split(",") if part.strip()}
+    if not formats:
+        raise argparse.ArgumentTypeError("请至少指定一种格式（json,csv,md）")
+    unknown = formats - {"json", "csv", "md"}
+    if unknown:
+        raise argparse.ArgumentTypeError(f"不支持的格式 {', '.join(sorted(unknown))}（仅支持 json,csv,md）")
+    return formats
+
+
 def parse_args() -> argparse.Namespace:
     """解析命令行参数。
 
@@ -341,7 +351,7 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Merge exported WeChat messages across JSON/JSONL files")
     p.add_argument("--inputs", nargs="*", help="输入文件或目录（.json、.jsonl）；可重复传入多个路径")
     p.add_argument("--outdir", default=os.path.abspath("./outputs/merged_full"), help="输出目录（默认 ./outputs/merged_full）")
-    p.add_argument("--formats", default="json,csv", help="导出格式列表（逗号分隔，仅支持 json,csv,md）")
+    p.add_argument("--formats", type=_parse_formats, default="json,csv", help="导出格式列表（逗号分隔，仅支持 json,csv,md）")
     p.add_argument("--filename-prefix", default=f"merged_wechat_{dt.datetime.now().strftime('%Y%m%d_%H%M%S')}", help="输出文件名前缀")
     p.add_argument("--exclude-fields", default="", help="在导出中移除的字段（逗号分隔），如 raw_ocr_text,confidence_score")
     p.add_argument("--exclude-time-only", action="store_true", help="过滤纯时间/日期分隔消息")
@@ -376,13 +386,12 @@ def main() -> None:
 
     # 输出
     _ensure_dir(args.outdir)
-    formats = set([s.strip().lower() for s in (args.formats or "json,csv").split(",") if s.strip()])
     base = os.path.join(args.outdir, args.filename_prefix)
-    if "json" in formats:
+    if "json" in args.formats:
         save_json(msgs, base + ".json")
-    if "csv" in formats:
+    if "csv" in args.formats:
         save_csv(msgs, base + ".csv")
-    if "md" in formats:
+    if "md" in args.formats:
         # 简易 Markdown 导出（可后续替换为 StorageManager 的更丰富格式）
         md_path = base + ".md"
         with open(md_path, "w", encoding="utf-8") as f:
