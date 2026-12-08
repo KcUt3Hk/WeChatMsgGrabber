@@ -40,7 +40,7 @@ paddleocr==3.3.1
 paddlepaddle==3.0.0
 paddlex==3.3.6
 pandas==2.2.2
-pillow==12.1.1
+pillow==13.0.0
 pluggy==1.7.0
 prettytable==3.19.0
 protobuf==7.36.2
@@ -62,7 +62,7 @@ pyperclip==1.11.0
 PyRect==0.2.0
 PyScreeze==1.0.1
 pytest-cov==7.0.0
-pytest==7.4.3
+pytest==9.2.0
 python-bidi==0.6.12
 python-dateutil==4.0.0
 pytweening==1.2.0
